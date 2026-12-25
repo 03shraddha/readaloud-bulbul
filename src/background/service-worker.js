@@ -16,11 +16,17 @@
 
 import { MSG, TARGET, isForTarget, makeEnvelope } from '../shared/messages.js';
 import { createLogger } from '../shared/logger.js';
+import { startDebugTrail } from '../shared/debug-trail.js';
 import * as session from './session.js';
 import * as persistence from './persistence.js';
 import * as offscreenManager from './offscreen-manager.js';
+import { clearSavedAudio } from './audio-store.js';
 
 const log = createLogger('background:sw');
+
+// Keep the last log lines in chrome.storage.local so a failed read can be
+// traced afterwards. See src/shared/debug-trail.js.
+startDebugTrail('background');
 
 /** Attempts (with delay between each) to reach a just-injected content
  * script before giving up. See activateTab()'s doc comment for why more
@@ -52,6 +58,7 @@ function handleMessage(env, sender, sendResponse) {
   if (!isForTarget(env, TARGET.BACKGROUND)) return undefined;
 
   const tabId = sender?.tab?.id ?? null;
+  if (env.type !== MSG.PLAYBACK_TICK) log.debug('msg', env.type, 'tab', tabId);
 
   switch (env.type) {
     // --- content -> background ---
@@ -96,7 +103,10 @@ function handleMessage(env, sender, sendResponse) {
       return undefined;
 
     case MSG.CONTROL_SET_OPTION:
+      // Save first: the session reads the new value from the settings cache.
+      // The storage listener at the end of this file tells the session.
       persistence.updateSetting(env.payload?.key, env.payload?.value);
+      if (env.payload?.key === 'saveAudio' && env.payload?.value === false) clearSavedAudio();
       return undefined;
 
     case MSG.REQUEST_STATE:
@@ -178,8 +188,10 @@ async function activateTab(tabId) {
   const sessionId = session.prepareNewSession(tabId);
   const envelope = makeEnvelope(MSG.ACTIVATE, TARGET.CONTENT, sessionId, { reason: 'toolbar' });
 
+  log.info('toolbar click: activating tab', tabId, sessionId);
   try {
     await chrome.tabs.sendMessage(tabId, envelope);
+    log.info('ACTIVATE delivered to content script');
     return;
   } catch (err) {
     log.debug('content script not reachable, injecting loader and retrying', err?.message);
@@ -240,3 +252,23 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 chrome.runtime.onSuspend.addListener(() => {
   session.flushActiveSessionProgress();
 });
+
+// A setting can change from the player or from the options page. Both write
+// storage, so one listener here covers both. A new voice makes the session
+// build its audio again; "Prepare audio on open" set to on starts the fetch.
+try {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local') return;
+    const change = changes['ra.settings'];
+    if (!change || !change.newValue) return;
+    const before = change.oldValue || {};
+    for (const key of ['speaker', 'prepareAudio']) {
+      if (before[key] !== change.newValue[key]) {
+        // Let persistence refresh its cache first.
+        setTimeout(() => session.handleSettingChanged(key), 0);
+      }
+    }
+  });
+} catch {
+  /* storage events are not available: the setting applies on the next read */
+}

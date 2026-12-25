@@ -41,6 +41,9 @@ export const MSG = Object.freeze({
   SESSION_STARTED: 'SESSION_STARTED',
   SESSION_ENDED: 'SESSION_ENDED',
   PLAYBACK_STATE: 'PLAYBACK_STATE',
+  // Position inside the sentence that is playing, a few times a second.
+  // The content script uses it to mark the current word.
+  PLAYBACK_PROGRESS: 'PLAYBACK_PROGRESS',
   HIGHLIGHT_SENTENCE: 'HIGHLIGHT_SENTENCE',
   CLEAR_HIGHLIGHT: 'CLEAR_HIGHLIGHT',
   REQUEST_MORE_UNITS: 'REQUEST_MORE_UNITS',

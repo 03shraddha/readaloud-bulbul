@@ -304,7 +304,7 @@ function buildTextUnit(unitId, kind, el, languageCode, rangeOptions) {
  * @param {string} languageCode
  * @returns {import('../../shared/types.js').ReadUnit|null}
  */
-function buildUnitForElement(el, kind, ordinal, languageCode) {
+function buildUnitForElement(el, kind, ordinal, languageCode, rangeOptions) {
   const unitId = `u${ordinal}`;
 
   if (kind === 'code-summary') {
@@ -314,7 +314,47 @@ function buildUnitForElement(el, kind, ordinal, languageCode) {
     return buildSummaryUnit(unitId, kind, summarizeTable(el), el, languageCode);
   }
 
-  return buildTextUnit(unitId, kind, el, languageCode);
+  return buildTextUnit(unitId, kind, el, languageCode, rangeOptions);
+}
+
+/** Below this much text a page is too small for the coverage check. */
+const COVERAGE_MIN_CONTAINER_CHARS = 1500;
+/** Units must hold at least this part of the readable text. */
+const COVERAGE_MIN_RATIO = 0.4;
+const NON_TEXT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MAP']);
+
+/**
+ * Count the characters a reader would hear if the whole container were read
+ * as running text: stripped parts (navigation, comments) and blocks that are
+ * only summarized (code, data tables) do not count.
+ * @param {Element} container
+ * @returns {number}
+ */
+function readableTextLength(container) {
+  let total = 0;
+  const visit = (el) => {
+    for (const child of el.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        total += child.data.replace(/\s+/g, ' ').trim().length;
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        if (NON_TEXT_TAGS.has(child.tagName.toUpperCase())) continue;
+        if (shouldStripElement(child, container)) continue;
+        if (isTable(child) || isCodeBlock(child)) continue;
+        try {
+          if (!isElementVisible(child)) continue;
+        } catch {
+          /* count it */
+        }
+        visit(child);
+      }
+    }
+  };
+  try {
+    visit(container);
+  } catch {
+    return 0;
+  }
+  return total;
 }
 
 /**
@@ -358,7 +398,12 @@ function buildUnits(container, languageCode) {
 
     let unit = null;
     try {
-      unit = buildUnitForElement(el, kind, ordinal, languageCode);
+      // A <div> read as one paragraph can wrap a part that must stay out,
+      // such as Substack's subscribe box (role="dialog") at the top of the
+      // article. Apply the strip rules inside the unit too.
+      unit = buildUnitForElement(el, kind, ordinal, languageCode, {
+        shouldDescend: (child) => !shouldStripElement(child, container),
+      });
     } catch (err) {
       fallbackLog.warn('failed to build unit', kind, err);
       unit = null;
@@ -371,7 +416,27 @@ function buildUnits(container, languageCode) {
     }
   }
 
-  if (units.length === 0) {
+  // Pages that put their text in a table cell or a bare <font>, with <br>
+  // between paragraphs (paulgraham.com), have few or no block tags. The walk
+  // above then finds only a title or a stray list and misses the essay.
+  // When the units hold less than part of the readable text, read the whole
+  // container as running text instead.
+  let tooLittle = false;
+  if (units.length > 0) {
+    const readable = readableTextLength(container);
+    if (readable >= COVERAGE_MIN_CONTAINER_CHARS) {
+      let covered = 0;
+      for (const unit of units) {
+        if (unit.kind === 'code-summary' || unit.kind === 'table-summary') continue;
+        for (const s of unit.sentences) covered += s.text.length;
+      }
+      tooLittle = covered < readable * COVERAGE_MIN_RATIO;
+    }
+  }
+
+  if (units.length === 0 || tooLittle) {
+    units.length = 0;
+    sentenceTexts.length = 0;
     // Degrade gracefully for markup that doesn't use any recognized
     // block tags at all (plain-text-ish pages): read the whole container
     // as a single paragraph-kind unit, still respecting strip rules.

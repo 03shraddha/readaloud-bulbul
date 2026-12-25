@@ -67,6 +67,42 @@ export const SUPPORTED_LANGUAGES = [
 // aparna_en_companion stay one click away in the options speaker list.
 export const DEFAULT_SPEAKER = 'simran_enhi_customer';
 
+// Voices offered in the player's "Reading voice" list. Every ID was checked
+// against the live bulbul:v4-flash speaker list. A saved voice that is not
+// in this list still shows in the menu under its own ID.
+export const READING_VOICES = [
+  { id: 'simran_enhi_customer', label: 'Simran · English + Hindi' },
+  { id: 'simran_en_narration', label: 'Simran · Narration' },
+  { id: 'shubh_en_audiobook', label: 'Shubh · Audiobook' },
+  { id: 'shubh_en_narration', label: 'Shubh · Narration' },
+  { id: 'ishita_en_stories', label: 'Ishita · Stories' },
+  { id: 'aditi_en_stories', label: 'Aditi · Stories' },
+  { id: 'sarang_en_narration', label: 'Sarang · Narration' },
+  { id: 'girish_en_documentary', label: 'Girish · Documentary' },
+  { id: 'amelia_en_conversational', label: 'Amelia · Conversational' },
+  { id: 'aparna_en_companion', label: 'Aparna · Companion' },
+  { id: 'simran_en_sales', label: 'Simran · Sales' },
+];
+
+// Highlight palettes. `rgb` is the base colour. The sentence gets a light
+// wash of it and the current word a stronger one. Both are translucent, so
+// the page text stays readable on light and on dark pages.
+export const HIGHLIGHT_PALETTES = [
+  { id: 'purple', label: 'Purple', rgb: [124, 92, 255] },
+  { id: 'blue', label: 'Blue', rgb: [59, 158, 255] },
+  { id: 'green', label: 'Green', rgb: [45, 190, 141] },
+  { id: 'yellow', label: 'Yellow', rgb: [245, 190, 24] },
+  { id: 'orange', label: 'Orange', rgb: [255, 138, 52] },
+  { id: 'pink', label: 'Pink', rgb: [255, 95, 162] },
+];
+export const DEFAULT_HIGHLIGHT_PALETTE = 'purple';
+export const SENTENCE_TINT_ALPHA = 0.2;
+export const WORD_TINT_ALPHA = 0.5;
+
+// Speech speed of Bulbul at 1x, in characters per second. Used for the
+// "About N min left" label until the session has measured real audio.
+export const DEFAULT_CHARS_PER_SECOND = 15;
+
 // Every bulbul:v4-flash speaker ID is voice_language_style, where the
 // language segment is one of the codes below (Bulbul v4 Flash Best
 // Practices Guide, "How a speaker ID is formed" / "Roster coverage by

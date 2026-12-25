@@ -18,7 +18,12 @@
  * highlight ranges is active.
  */
 
-import { GRADIENT_FROM, GRADIENT_TO } from '../../shared/constants.js';
+import {
+  HIGHLIGHT_PALETTES,
+  DEFAULT_HIGHLIGHT_PALETTE,
+  SENTENCE_TINT_ALPHA,
+  WORD_TINT_ALPHA,
+} from '../../shared/constants.js';
 
 const STYLE_TAG_ID = 'boyle-hl-style';
 const VALID_STYLES = new Set(['gradient', 'solid', 'underline']);
@@ -27,12 +32,19 @@ const HIGHLIGHT_NAMES = {
   solid: 'boyle-solid',
   underline: 'boyle-underline',
 };
+const WORD_HIGHLIGHT_NAME = 'boyle-word';
 
 /** sentenceId -> internal record describing how to undo the highlight. */
 const records = new Map();
 
 /** Lazily-created { gradient, solid, underline } Highlight instances. */
 let highlightRegistry = null;
+
+/** The Highlight that marks the word being spoken (Highlight API only). */
+let wordHighlight = null;
+
+/** Palette id from the player's "Highlight colors" row. */
+let paletteId = DEFAULT_HIGHLIGHT_PALETTE;
 
 function normalizeStyle(style) {
   return VALID_STYLES.has(style) ? style : 'gradient';
@@ -47,19 +59,47 @@ function supportsHighlightApi() {
   );
 }
 
-function hexToRgb(hex) {
-  const clean = hex.replace('#', '');
-  const num = parseInt(clean, 16);
-  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+function currentPalette() {
+  return HIGHLIGHT_PALETTES.find((p) => p.id === paletteId) || HIGHLIGHT_PALETTES[0];
 }
 
-function mixRgba(hexA, hexB, t, alpha) {
-  const a = hexToRgb(hexA);
-  const b = hexToRgb(hexB);
-  const r = Math.round(a.r + (b.r - a.r) * t);
-  const g = Math.round(a.g + (b.g - a.g) * t);
-  const bl = Math.round(a.b + (b.b - a.b) * t);
-  return `rgba(${r}, ${g}, ${bl}, ${alpha})`;
+function buildStyleText() {
+  const [r, g, b] = currentPalette().rgb;
+  const sentence = `rgba(${r}, ${g}, ${b}, ${SENTENCE_TINT_ALPHA})`;
+  const word = `rgba(${r}, ${g}, ${b}, ${WORD_TINT_ALPHA})`;
+  const line = `rgb(${r}, ${g}, ${b})`;
+  // ::highlight() takes only a few properties (colours and text
+  // decoration), so the sentence and the word are flat translucent tints.
+  // A tint works on a light page and on a dark page without a text-colour
+  // change.
+  return `
+::highlight(${HIGHLIGHT_NAMES.gradient}),
+::highlight(${HIGHLIGHT_NAMES.solid}) {
+  background-color: ${sentence};
+}
+::highlight(${HIGHLIGHT_NAMES.underline}) {
+  text-decoration-line: underline;
+  text-decoration-color: ${line};
+  text-decoration-thickness: 2px;
+}
+::highlight(${WORD_HIGHLIGHT_NAME}) {
+  background-color: ${word};
+}
+.boyle-hl--gradient, .boyle-hl-el--gradient,
+.boyle-hl--solid, .boyle-hl-el--solid {
+  background-color: ${sentence};
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  border-radius: 2px;
+}
+.boyle-hl--underline, .boyle-hl-el--underline {
+  background: none;
+  text-decoration-line: underline;
+  text-decoration-color: ${line};
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+`.trim();
 }
 
 /**
@@ -68,52 +108,49 @@ function mixRgba(hexA, hexB, t, alpha) {
  */
 function ensureGlobalStyleInjected() {
   if (document.getElementById(STYLE_TAG_ID)) return;
-
-  // ::highlight() only supports a small property set (color, background-
-  // color, text-decoration-*) — no background-image/gradients — so the
-  // "gradient" style is approximated there as a blended solid tint. The
-  // span/element fallback path below CAN use a real linear-gradient.
-  const gradientTint = mixRgba(GRADIENT_FROM, GRADIENT_TO, 0.5, 0.35);
-  const solidTint = mixRgba(GRADIENT_FROM, GRADIENT_FROM, 0, 0.32);
-  const underlineColor = GRADIENT_TO;
-
   const style = document.createElement('style');
   style.id = STYLE_TAG_ID;
-  style.textContent = `
-::highlight(${HIGHLIGHT_NAMES.gradient}) {
-  background-color: ${gradientTint};
-}
-::highlight(${HIGHLIGHT_NAMES.solid}) {
-  background-color: ${solidTint};
-}
-::highlight(${HIGHLIGHT_NAMES.underline}) {
-  text-decoration-line: underline;
-  text-decoration-color: ${underlineColor};
-  text-decoration-thickness: 2px;
-}
-.boyle-hl--gradient, .boyle-hl-el--gradient {
-  background-image: linear-gradient(90deg, ${GRADIENT_FROM}59, ${GRADIENT_TO}59);
-  background-repeat: no-repeat;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  border-radius: 2px;
-}
-.boyle-hl--solid, .boyle-hl-el--solid {
-  background-color: ${GRADIENT_FROM}52;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  border-radius: 2px;
-}
-.boyle-hl--underline, .boyle-hl-el--underline {
-  background: none;
-  text-decoration-line: underline;
-  text-decoration-color: ${GRADIENT_TO};
-  text-decoration-thickness: 2px;
-  text-underline-offset: 2px;
-}
-`.trim();
-
+  style.textContent = buildStyleText();
   (document.head || document.documentElement).appendChild(style);
+}
+
+/**
+ * Change the highlight colours. Takes effect at once, also for a sentence
+ * that is highlighted now.
+ * @param {string} id - one of HIGHLIGHT_PALETTES ids
+ */
+export function setPalette(id) {
+  const next = HIGHLIGHT_PALETTES.some((p) => p.id === id) ? id : DEFAULT_HIGHLIGHT_PALETTE;
+  if (next === paletteId) return;
+  paletteId = next;
+  const style = document.getElementById(STYLE_TAG_ID);
+  if (style) style.textContent = buildStyleText();
+}
+
+/**
+ * Mark the word that is being spoken, or clear the mark with null. Needs
+ * the CSS Custom Highlight API: wrapping one word in a span four times a
+ * second would rewrite the page's DOM all the time, so without the API the
+ * word is simply not marked.
+ * @param {Range|null} range
+ */
+export function setWord(range) {
+  if (!supportsHighlightApi()) return;
+  try {
+    if (!wordHighlight) {
+      wordHighlight = new window.Highlight();
+      // Above the sentence tint, which uses the default priority 0.
+      wordHighlight.priority = 1;
+      CSS.highlights.set(WORD_HIGHLIGHT_NAME, wordHighlight);
+    }
+    wordHighlight.clear();
+    if (range) {
+      ensureGlobalStyleInjected();
+      wordHighlight.add(range);
+    }
+  } catch {
+    /* a detached range is not worth an error */
+  }
 }
 
 function ensureHighlightRegistry() {
@@ -291,6 +328,7 @@ export function clear(sentenceId) {
 export function clearAll() {
   for (const record of records.values()) clearRecord(record);
   records.clear();
+  setWord(null);
 }
 
-export default { apply, clear, clearAll };
+export default { apply, clear, clearAll, setPalette, setWord };

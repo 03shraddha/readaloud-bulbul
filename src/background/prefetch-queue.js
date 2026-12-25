@@ -72,6 +72,9 @@ export class PrefetchQueue {
     this.skippedSentenceCount = 0;
     /** @type {ReturnType<typeof setTimeout>|null} */
     this.skipToastTimer = null;
+    /** True after a request could not reach the backend at all. fill()
+     * stays idle until the next Play (see resumeAfterBackendDown()). */
+    this.backendDown = false;
   }
 
   /** @returns {number} sentences dispatched-or-in-flight ahead of the playhead */
@@ -94,7 +97,18 @@ export class PrefetchQueue {
     this.clearStallTimer();
     this.clearSkipToastTimer();
     this.skippedSentenceCount = 0;
+    this.backendDown = false;
     this.stopped = false;
+  }
+
+  /**
+   * Called on Play. If the last attempt could not reach the backend, try
+   * again from the first sentence that failed.
+   */
+  resumeAfterBackendDown() {
+    if (!this.backendDown || this.stopped) return;
+    this.backendDown = false;
+    this.fill();
   }
 
   /**
@@ -267,7 +281,7 @@ export class PrefetchQueue {
    * confirmed-dead index.
    */
   fill() {
-    if (this.stopped) return;
+    if (this.stopped || this.backendDown) return;
     const session = this.session;
 
     while (this.inFlight.size < TTS_CONCURRENCY && this.queuedAhead < PREFETCH_AHEAD) {
@@ -376,7 +390,10 @@ export class PrefetchQueue {
 
     try {
       const settings = persistence.getCachedSettings() || {};
+      const startedAt = Date.now();
+      log.debug('fetch start', idx, 'chars', sentence?.text?.length);
       await offscreenManager.ensureOffscreenReady(session.sessionId, session.rate, session.cursor);
+      log.debug('audio document ready for', idx, 'after ms', Date.now() - startedAt);
 
       // Cached audio returns at once; a request already on the wire for this
       // same sentence is joined, not repeated. See audio-cache.js.
@@ -385,9 +402,11 @@ export class PrefetchQueue {
         index: idx,
         owner: session.sessionId,
         synth: (signal) => synthesizeSentence({ sentence, settings, signal }),
+        persist: settings.saveAudio !== false,
       });
 
       release();
+      log.debug('audio received', idx, 'after ms', Date.now() - startedAt, 'superseded', superseded());
       if (superseded()) return; // dropped by a reset in the meantime
 
       // Synthesis is a multi-second network round trip, and Chrome closes an
@@ -436,6 +455,23 @@ export class PrefetchQueue {
       // Superseded by a skip/seek/stop, or aborted outright; not a real
       // failure of this sentence, so it must not be marked dead.
       if (superseded() || err?.aborted) return;
+      log.warn('fetch failed', idx, 'code', err?.code, err?.name, err?.message);
+
+      // The backend could not be reached at all (not running, wrong URL,
+      // offline). That is not a fault of this sentence: every other request
+      // fails the same way. Marking each one dead made the reader race
+      // through the page showing "Skipped 3 sentences" again and again
+      // (three requests fail together). Keep the sentence, stop fetching,
+      // pause, and say what is wrong. The next Play tries again from here.
+      if (err?.code === 'NETWORK') {
+        this.nextToFetch = Math.min(this.nextToFetch, idx);
+        if (!this.backendDown) {
+          this.backendDown = true;
+          log.warn('backend unreachable; pausing', err?.message);
+          session.handleBackendUnreachable();
+        }
+        return;
+      }
 
       log.warn(`synth failed for sentence ${sentence.id} (index ${idx}), skipping`, err?.message);
 

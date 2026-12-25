@@ -39,6 +39,16 @@ export const ICONS = {
     '<circle cx="9" cy="6" r="1.3" fill="currentColor"/><circle cx="15" cy="6" r="1.3" fill="currentColor"/><circle cx="9" cy="12" r="1.3" fill="currentColor"/><circle cx="15" cy="12" r="1.3" fill="currentColor"/><circle cx="9" cy="18" r="1.3" fill="currentColor"/><circle cx="15" cy="18" r="1.3" fill="currentColor"/>'
   ),
 
+  // Five bars of a sound wave: the player's mark.
+  wave: svg(
+    '<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+  ),
+
+  // Two sliders: opens the settings part of the player.
+  sliders: svg(
+    '<path d="M4 8h9M17 8h3M4 16h3M11 16h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="8" r="2.2" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="16" r="2.2" stroke="currentColor" stroke-width="1.8"/>'
+  ),
+
   check: svg(
     '<path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
   ),

@@ -60,7 +60,33 @@ export function isCodeBlock(el) {
  * @returns {boolean}
  */
 export function isTable(el) {
-  return !!el && el.nodeType === Node.ELEMENT_NODE && el.tagName === 'TABLE';
+  return !!el && el.nodeType === Node.ELEMENT_NODE && el.tagName === 'TABLE' && !isLayoutTable(el);
+}
+
+/** A cell with more text than this holds prose, not a table value. */
+const LAYOUT_CELL_MIN_CHARS = 600;
+
+/**
+ * Old pages (paulgraham.com is the best known) put the whole article in a
+ * <table> that only places things on the screen. Such a table has no header
+ * cells and no caption, and it holds either another table or one cell with a
+ * long run of text. It must be read as text. A data table is summarized.
+ * @param {Element} el
+ * @returns {boolean}
+ */
+export function isLayoutTable(el) {
+  if (!el || el.nodeType !== Node.ELEMENT_NODE || el.tagName !== 'TABLE') return false;
+  try {
+    if (el.getAttribute('role') === 'presentation' || el.getAttribute('role') === 'none') return true;
+    if (el.querySelector('th, caption, thead')) return false;
+    if (el.querySelector('table')) return true;
+    for (const cell of el.querySelectorAll('td')) {
+      if ((cell.textContent || '').trim().length > LAYOUT_CELL_MIN_CHARS) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 /**

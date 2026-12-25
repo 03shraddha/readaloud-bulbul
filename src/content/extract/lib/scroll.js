@@ -57,6 +57,31 @@ const OVERSIZED_HEIGHT_RATIO = 1 - 2 * COMFORT_MARGIN_RATIO;
 const OVERSIZED_VISIBLE_RATIO = 0.7;
 
 let lastManualGestureAt = 0;
+
+/**
+ * Reader preferences from the player ("Follow as I listen" and "Keep reading
+ * line centered"). content/main.js sets them when settings load or change.
+ */
+const prefs = { follow: true, center: false };
+
+/** How far from the middle (as a part of the viewport height) the reading
+ * line may sit before "keep centered" scrolls again. Without this slack the
+ * page would move a few pixels on every sentence of the same line. */
+const CENTER_SLACK_RATIO = 0.06;
+
+/**
+ * @param {{follow?: boolean, center?: boolean}} next
+ */
+export function setScrollPrefs(next) {
+  if (!next) return;
+  if (typeof next.follow === 'boolean') prefs.follow = next.follow;
+  if (typeof next.center === 'boolean') prefs.center = next.center;
+}
+
+function isNearCenter(rect, vh) {
+  const middle = rect.top + rect.height / 2;
+  return Math.abs(middle - vh / 2) <= vh * CENTER_SLACK_RATIO;
+}
 let listenersAttached = false;
 
 function markManualGesture() {
@@ -190,7 +215,15 @@ export function scrollIntoViewSmart(target, opts = {}) {
   const rect = getTargetRect(target);
   if (!rect) return false;
 
-  if (isComfortablyInView(rect, block)) {
+  // "Follow as I listen" is off: the page never moves by itself.
+  if (!prefs.follow) return false;
+
+  // "Keep reading line centered": the comfort band does not apply. Scroll
+  // whenever the line has left the middle of the screen. A block taller
+  // than the screen keeps the normal rule, because it has no one middle.
+  const viewportH = window.innerHeight || document.documentElement.clientHeight;
+  const keepCentered = prefs.center && block === 'center' && viewportH && !isOversizedRect(rect, viewportH);
+  if (keepCentered ? isNearCenter(rect, viewportH) : isComfortablyInView(rect, block)) {
     return false;
   }
 

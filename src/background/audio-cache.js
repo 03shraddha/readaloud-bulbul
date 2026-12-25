@@ -23,6 +23,8 @@
  * worker restart starts empty, which is safe (the queue just fetches again).
  */
 
+import { loadSavedAudio, saveAudio } from './audio-store.js';
+
 const MAX_ENTRIES = 80;
 /** ~18 MB of base64. One MP3 sentence is usually 30 to 150 KB. */
 const MAX_TOTAL_CHARS = 18 * 1024 * 1024;
@@ -95,7 +97,7 @@ export function peekAudio(key) {
  * @param {(signal: AbortSignal) => Promise<object>} params.synth
  * @returns {Promise<object>}
  */
-export function getOrSynthesize({ key, index, owner, synth }) {
+export function getOrSynthesize({ key, index, owner, synth, persist = false }) {
   const cached = peekAudio(key);
   if (cached) return Promise.resolve(cached);
 
@@ -112,8 +114,23 @@ export function getOrSynthesize({ key, index, owner, synth }) {
   const entry = { promise: null, controller, index, owner };
   entry.promise = (async () => {
     try {
+      // "Save audio for faster resume": look on disk before the network,
+      // and keep what the network returns.
+      if (persist) {
+        const saved = await loadSavedAudio(key);
+        if (saved) {
+          store(key, saved);
+          return saved;
+        }
+        if (controller.signal.aborted) {
+          const err = new Error('aborted');
+          err.aborted = true;
+          throw err;
+        }
+      }
       const result = await synth(controller.signal);
       store(key, result);
+      if (persist) saveAudio(key, result);
       return result;
     } finally {
       if (pending.get(key) === entry) pending.delete(key);

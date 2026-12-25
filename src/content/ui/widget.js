@@ -34,7 +34,16 @@
  */
 
 import { MSG, TARGET, makeEnvelope, safeSendRuntimeMessage } from '../../shared/messages.js';
-import { SHADOW_ROOT_ID, WIDGET_Z_INDEX, RATES, DEFAULT_RATE } from '../../shared/constants.js';
+import {
+  SHADOW_ROOT_ID,
+  WIDGET_Z_INDEX,
+  RATES,
+  DEFAULT_RATE,
+  DEFAULT_SPEAKER,
+  READING_VOICES,
+  HIGHLIGHT_PALETTES,
+  DEFAULT_HIGHLIGHT_PALETTE,
+} from '../../shared/constants.js';
 import { getWidgetStyles, getResumeBannerStyles } from './widget-styles.js';
 import { ICONS } from './icons.js';
 
@@ -49,8 +58,8 @@ const RESUME_BANNER_ROOT_ID = 'boyle-resume-root';
 
 function formatRate(rate) {
   const n = Number(rate);
-  if (!Number.isFinite(n)) return '1x';
-  return `${Number.isInteger(n) ? n.toFixed(0) : n}x`;
+  if (!Number.isFinite(n)) return '1×';
+  return `${Number.isInteger(n) ? n.toFixed(0) : n}×`;
 }
 
 function nearestRateIndex(rate) {
@@ -64,6 +73,20 @@ function nearestRateIndex(rate) {
     }
   });
   return bestIdx;
+}
+
+/**
+ * @param {number|null} seconds
+ * @returns {string} "About 12 min left", for the right side of the progress bar
+ */
+export function formatTimeLeft(seconds) {
+  if (seconds == null || !Number.isFinite(seconds)) return '';
+  if (seconds < 45) return 'Less than a minute left';
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `About ${minutes} min left`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `About ${hours} h ${rest} min left` : `About ${hours} h left`;
 }
 
 function defaultPlaybackState() {
@@ -82,50 +105,99 @@ function defaultPlaybackState() {
     contentKey: null,
     kind: null,
     error: null,
+    title: null,
+    progress: null,
+    secondsLeft: null,
   };
 }
 
+/** The switches of the settings part: [settings key, label, only for this kind]. */
+const TOGGLES = [
+  ['autoScroll', 'Follow as I listen', null],
+  ['centerLine', 'Keep reading line centered', null],
+  ['prepareAudio', 'Prepare audio on open', null],
+  ['saveAudio', 'Save audio for faster resume', null],
+  ['skipPromoted', 'Skip promoted posts', 'twitter'],
+  ['announceRetweets', 'Say who reposted', 'twitter'],
+];
+
+/** Value of a switch when the stored settings have no entry for it. */
+const TOGGLE_DEFAULTS = {
+  autoScroll: true,
+  centerLine: false,
+  prepareAudio: true,
+  saveAudio: true,
+  skipPromoted: true,
+  announceRetweets: true,
+};
+
+function tint([r, g, b], alpha) {
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function buildMarkup() {
+  const toggles = TOGGLES.map(
+    ([key, label, kind]) => `
+      <label class="boyle-setting-row" data-key="${key}"${kind ? ` data-only-kind="${kind}" hidden` : ''}>
+        <span class="boyle-setting-label">${label}</span>
+        <input type="checkbox" role="switch" data-toggle="${key}" />
+        <span class="boyle-switch" aria-hidden="true"></span>
+      </label>`
+  ).join('');
+
+  const swatches = HIGHLIGHT_PALETTES.map(
+    (p) => `
+      <button type="button" class="boyle-swatch" role="radio" aria-checked="false" data-palette="${p.id}"
+        title="${p.label}" aria-label="${p.label}"
+        style="--boyle-swatch-light:${tint(p.rgb, 0.3)};--boyle-swatch-strong:${tint(p.rgb, 0.85)}"></button>`
+  ).join('');
+
   return `
 <div class="boyle-toasts" data-role="toasts"></div>
 <div class="boyle-header" data-role="header">
-  <span class="boyle-grip">${ICONS.grip}</span>
+  <span class="boyle-mark">${ICONS.wave}</span>
   <span class="boyle-title" data-role="title">Boyle</span>
-  <button type="button" class="boyle-icon-btn" data-action="settings" title="Settings" aria-haspopup="true" aria-expanded="false">${ICONS.gear}</button>
+  <button type="button" class="boyle-icon-btn" data-action="stop" title="Stop and close" aria-label="Stop and close">${ICONS.close}</button>
+</div>
+<div class="boyle-settings" data-role="settings" data-open="false">
+  <div class="boyle-settings-inner" data-role="settings-inner" inert>
+    <label class="boyle-field-label" for="boyle-voice">Reading voice</label>
+    <div class="boyle-select-wrap">
+      <select id="boyle-voice" data-role="voice"></select>
+      <span class="boyle-select-chevron">${ICONS.chevronDown}</span>
+    </div>
+    <div class="boyle-toggles">${toggles}</div>
+    <div class="boyle-section-head">
+      <span>Highlight colors</span>
+      <button type="button" class="boyle-link-btn" data-action="reset-colors">Reset</button>
+    </div>
+    <div class="boyle-swatches" role="radiogroup" aria-label="Highlight colors">${swatches}</div>
+    <div class="boyle-chips">
+      <span class="boyle-chip"><i data-role="chip-sentence"></i>Sentence</span>
+      <span class="boyle-chip"><i data-role="chip-word"></i>Current word</span>
+    </div>
+    <button type="button" class="boyle-wide-btn" data-action="start-over">Start over</button>
+    <p class="boyle-hint">Click a word in the article to play from there.</p>
+  </div>
 </div>
 <div class="boyle-body" data-role="body">
-  <div class="boyle-status-row">
-    <span class="boyle-unit-label" data-role="unit-label"></span>
-    <span class="boyle-status-pill" data-role="status-pill">idle</span>
-  </div>
-  <div class="boyle-preview" data-role="preview"></div>
-  <div class="boyle-controls">
-    <button type="button" class="boyle-icon-btn" data-action="prev" title="Previous sentence" aria-label="Previous sentence">${ICONS.previous}</button>
-    <button type="button" class="boyle-icon-btn boyle-play-btn" data-action="toggle" title="Play / pause" aria-label="Play or pause">${ICONS.play}</button>
-    <button type="button" class="boyle-icon-btn" data-action="next" title="Next sentence" aria-label="Next sentence">${ICONS.next}</button>
-    <button type="button" class="boyle-icon-btn" data-action="stop" title="Stop" aria-label="Stop">${ICONS.stop}</button>
-    <span class="boyle-spacer"></span>
-    <button type="button" class="boyle-rate-btn" data-action="rate" title="Playback speed">${formatRate(DEFAULT_RATE)}</button>
-  </div>
-  <div class="boyle-popover-wrap">
-    <div class="boyle-settings-popover" data-role="settings-popover" hidden>
-      <div class="boyle-settings-title">Settings</div>
-      <label class="boyle-setting-row" data-key="autoScroll" data-checked="true">
-        <span>Auto-scroll</span>
-        <span class="boyle-switch"></span>
-        <input type="checkbox" data-toggle="autoScroll" checked />
-      </label>
-      <label class="boyle-setting-row" data-key="skipPromoted" data-checked="true">
-        <span>Skip promoted</span>
-        <span class="boyle-switch"></span>
-        <input type="checkbox" data-toggle="skipPromoted" checked />
-      </label>
-      <label class="boyle-setting-row" data-key="announceRetweets" data-checked="true">
-        <span>Announce retweets</span>
-        <span class="boyle-switch"></span>
-        <input type="checkbox" data-toggle="announceRetweets" checked />
-      </label>
+  <div class="boyle-unit-label" data-role="unit-label" hidden></div>
+  <div class="boyle-preview" data-role="preview" hidden></div>
+  <div class="boyle-progress">
+    <input type="range" class="boyle-slider" min="0" max="1000" step="1" value="0" data-role="slider" aria-label="Position in the text" />
+    <div class="boyle-progress-labels">
+      <span data-role="percent">0%</span>
+      <span data-role="time-left"></span>
     </div>
+  </div>
+  <div class="boyle-controls">
+    <button type="button" class="boyle-rate-btn" data-action="rate" title="Playback speed" aria-label="Playback speed">${formatRate(DEFAULT_RATE)}</button>
+    <span class="boyle-transport">
+      <button type="button" class="boyle-icon-btn boyle-skip-btn" data-action="prev" title="Previous sentence" aria-label="Previous sentence">${ICONS.previous}</button>
+      <button type="button" class="boyle-play-btn" data-action="toggle" title="Play" aria-label="Play">${ICONS.play}</button>
+      <button type="button" class="boyle-icon-btn boyle-skip-btn" data-action="next" title="Next sentence" aria-label="Next sentence">${ICONS.next}</button>
+    </span>
+    <button type="button" class="boyle-settings-btn" data-action="settings" title="Settings" aria-label="Settings" aria-expanded="false">${ICONS.sliders}</button>
   </div>
 </div>
 `;
@@ -142,12 +214,16 @@ export function createWidget({ onControl } = {}) {
   let lastState = defaultPlaybackState();
   let fallbackText = null; // last text passed to showTextFallback(); see updatePreview()
   let lastErrorCode = null;
+  /** Settings as last given by setSettings(), plus the reader's own changes. */
+  let settings = {};
 
   let position = null; // {x,y} in px, or null = default bottom-right
   let dragging = false;
   let dragStart = { x: 0, y: 0 };
   let dragOrigin = { x: 0, y: 0 };
   let settingsOpen = false;
+  /** True while the reader holds the progress slider. */
+  let scrubbing = false;
 
   const toastTimers = new Set();
 
@@ -200,27 +276,122 @@ export function createWidget({ onControl } = {}) {
   }
 
   function updatePreview() {
+    // The page shows the sentence itself (the highlight). The player shows
+    // the text only when the page cannot: a tweet that X has unmounted.
     const text = lastState?.currentText || '';
-    refs.preview.textContent = text;
-    const isFallback = fallbackText != null && text === fallbackText;
-    refs.preview.classList.toggle('boyle-preview--fallback', isFallback);
+    const isFallback = fallbackText != null && fallbackText !== '' && text === fallbackText;
+    refs.preview.textContent = isFallback ? text : '';
+    refs.preview.hidden = !isFallback;
+  }
+
+  function setSliderFill(value) {
+    refs.slider.style.setProperty('--boyle-fill', `${(Number(value) / 10).toFixed(1)}%`);
+  }
+
+  function updateProgress() {
+    const state = lastState;
+    const known = typeof state.progress === 'number';
+    refs.slider.disabled = !known;
+    if (known) {
+      const value = Math.round(Math.min(Math.max(state.progress, 0), 1) * 1000);
+      if (!scrubbing) {
+        refs.slider.value = String(value);
+        setSliderFill(value);
+        refs.percent.textContent = `${Math.round(value / 10)}%`;
+      }
+      refs.timeLeft.textContent = formatTimeLeft(state.secondsLeft);
+    } else {
+      // A feed with no known end (an X timeline): there is no percentage.
+      refs.slider.value = '0';
+      setSliderFill(0);
+      refs.percent.textContent = state.sessionId ? 'Live feed' : '';
+      refs.timeLeft.textContent = '';
+    }
   }
 
   function updateControls() {
     const state = lastState;
     const hasSession = !!state.sessionId && state.index >= 0;
+    const isPlaying = state.status === 'playing';
+    const isBusy = state.status === 'buffering' || state.status === 'extracting';
 
-    refs.playBtn.innerHTML = state.status === 'playing' ? ICONS.pause : ICONS.play;
-    refs.playBtn.setAttribute('aria-pressed', String(state.status === 'playing'));
+    refs.playBtn.innerHTML = isPlaying || isBusy ? ICONS.pause : ICONS.play;
+    refs.playBtn.title = isPlaying || isBusy ? 'Pause' : 'Play';
+    refs.playBtn.setAttribute('aria-label', refs.playBtn.title);
+    refs.playBtn.classList.toggle('is-loading', isBusy);
     refs.playBtn.disabled = state.status === 'idle' && !state.sessionId;
 
     refs.prevBtn.disabled = !hasSession || state.index <= 0;
     refs.nextBtn.disabled = !hasSession;
-    refs.stopBtn.disabled = state.status === 'idle';
+    refs.startOverBtn.disabled = !hasSession;
 
     refs.rateBtn.textContent = formatRate(state.rate ?? DEFAULT_RATE);
-    refs.statusPill.textContent = state.status;
-    refs.unitLabel.textContent = state.unitLabel || '';
+    refs.title.textContent = (state.title || '').trim() || 'Boyle';
+    refs.title.title = refs.title.textContent;
+
+    const label = state.unitLabel || '';
+    refs.unitLabel.textContent = label;
+    refs.unitLabel.hidden = !label;
+
+    // Switches that only make sense on X.
+    refs.container.querySelectorAll('[data-only-kind]').forEach((row) => {
+      row.hidden = row.dataset.onlyKind !== state.kind;
+    });
+  }
+
+  function updateSettingsUi() {
+    if (!hostEl) return;
+    for (const input of refs.container.querySelectorAll('[data-toggle]')) {
+      const key = input.dataset.toggle;
+      const value = typeof settings[key] === 'boolean' ? settings[key] : TOGGLE_DEFAULTS[key];
+      input.checked = value;
+    }
+    // A centered line needs the page to follow the voice.
+    const follow = settings.autoScroll !== false;
+    const centerInput = refs.container.querySelector('[data-toggle="centerLine"]');
+    centerInput.disabled = !follow;
+    centerInput.closest('.boyle-setting-row').classList.toggle('is-disabled', !follow);
+
+    const paletteId = HIGHLIGHT_PALETTES.some((p) => p.id === settings.highlightPalette)
+      ? settings.highlightPalette
+      : DEFAULT_HIGHLIGHT_PALETTE;
+    const palette = HIGHLIGHT_PALETTES.find((p) => p.id === paletteId);
+    for (const swatch of refs.container.querySelectorAll('[data-palette]')) {
+      swatch.setAttribute('aria-checked', String(swatch.dataset.palette === paletteId));
+    }
+    refs.chipSentence.style.background = tint(palette.rgb, 0.3);
+    refs.chipWord.style.background = tint(palette.rgb, 0.85);
+    refs.resetColorsBtn.disabled = paletteId === DEFAULT_HIGHLIGHT_PALETTE;
+
+    const speaker = settings.speaker || DEFAULT_SPEAKER;
+    const known = READING_VOICES.some((v) => v.id === speaker);
+    const voices = known ? READING_VOICES : [{ id: speaker, label: speaker }, ...READING_VOICES];
+    if (refs.voice.dataset.filledFor !== voices.map((v) => v.id).join(',')) {
+      refs.voice.innerHTML = '';
+      for (const v of voices) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = v.label;
+        refs.voice.appendChild(opt);
+      }
+      refs.voice.dataset.filledFor = voices.map((v) => v.id).join(',');
+    }
+    refs.voice.value = speaker;
+  }
+
+  /** The reader changed a setting in the player. Show it now and save it. */
+  function changeSetting(key, value) {
+    settings = { ...settings, [key]: value };
+    updateSettingsUi();
+    onControl?.(MSG.CONTROL_SET_OPTION, { key, value });
+  }
+
+  /**
+   * @param {object} next - the stored settings
+   */
+  function setSettings(next) {
+    settings = { ...(next || {}) };
+    updateSettingsUi();
   }
 
   function maybeToastError(state) {
@@ -240,6 +411,7 @@ export function createWidget({ onControl } = {}) {
     if (!hostEl) return; // not mounted yet; state is retained for the next mount()
     updatePreview();
     updateControls();
+    updateProgress();
     maybeToastError(lastState);
   }
 
@@ -250,7 +422,7 @@ export function createWidget({ onControl } = {}) {
     fallbackText = text ?? '';
     if (!hostEl) return;
     refs.preview.textContent = fallbackText;
-    refs.preview.classList.add('boyle-preview--fallback');
+    refs.preview.hidden = !fallbackText;
   }
 
   /**
@@ -285,17 +457,12 @@ export function createWidget({ onControl } = {}) {
     applyPosition(pos, { persist: false });
   }
 
-  function handleDocumentPointerDown(e) {
-    if (!settingsOpen) return;
-    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-    if (path.includes(refs.settingsPopover) || path.includes(refs.settingsBtn)) return;
-    closeSettings();
-  }
-
-  function closeSettings() {
-    settingsOpen = false;
-    refs.settingsPopover.hidden = true;
-    refs.settingsBtn.setAttribute('aria-expanded', 'false');
+  function setSettingsOpen(open) {
+    settingsOpen = open;
+    refs.settings.dataset.open = String(open);
+    refs.settingsInner.inert = !open;
+    refs.settingsBtn.setAttribute('aria-expanded', String(open));
+    refs.settingsBtn.classList.toggle('is-active', open);
   }
 
   function wireEvents() {
@@ -323,21 +490,48 @@ export function createWidget({ onControl } = {}) {
       onControl?.(MSG.CONTROL_SET_RATE, { rate: next });
     });
 
-    refs.settingsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      settingsOpen = !settingsOpen;
-      refs.settingsPopover.hidden = !settingsOpen;
-      refs.settingsBtn.setAttribute('aria-expanded', String(settingsOpen));
+    refs.settingsBtn.addEventListener('click', () => setSettingsOpen(!settingsOpen));
+    // The card grows when the settings open. Keep a dragged card on screen.
+    refs.settings.addEventListener('transitionend', () => {
+      if (position) applyPosition(position, { persist: false });
     });
 
     refs.container.querySelectorAll('[data-toggle]').forEach((input) => {
-      input.addEventListener('change', () => {
-        const key = input.dataset.toggle;
-        const value = input.checked;
-        const row = input.closest('.boyle-setting-row');
-        if (row) row.dataset.checked = String(value);
-        onControl?.(MSG.CONTROL_SET_OPTION, { key, value });
-      });
+      input.addEventListener('change', () => changeSetting(input.dataset.toggle, input.checked));
+    });
+
+    refs.voice.addEventListener('change', () => changeSetting('speaker', refs.voice.value));
+
+    refs.container.querySelectorAll('[data-palette]').forEach((swatch) => {
+      swatch.addEventListener('click', () => changeSetting('highlightPalette', swatch.dataset.palette));
+    });
+    refs.resetColorsBtn.addEventListener('click', () =>
+      changeSetting('highlightPalette', DEFAULT_HIGHLIGHT_PALETTE)
+    );
+
+    refs.startOverBtn.addEventListener('click', () => {
+      onControl?.(MSG.CONTROL_SEEK, { index: 0 });
+      if (lastState.status !== 'playing' && lastState.status !== 'buffering') {
+        onControl?.(MSG.CONTROL_PLAY, {});
+      }
+    });
+
+    // Progress slider. While the reader drags, the label follows the thumb
+    // and state updates leave the thumb alone. The seek goes out on release.
+    refs.slider.addEventListener('pointerdown', () => {
+      scrubbing = true;
+    });
+    refs.slider.addEventListener('input', () => {
+      scrubbing = true;
+      setSliderFill(refs.slider.value);
+      refs.percent.textContent = `${Math.round(Number(refs.slider.value) / 10)}%`;
+    });
+    refs.slider.addEventListener('change', () => {
+      scrubbing = false;
+      onControl?.(MSG.CONTROL_SEEK, { fraction: Number(refs.slider.value) / 1000 });
+    });
+    refs.slider.addEventListener('pointercancel', () => {
+      scrubbing = false;
     });
 
     refs.header.addEventListener('pointerdown', (e) => {
@@ -374,26 +568,35 @@ export function createWidget({ onControl } = {}) {
     refs.header.addEventListener('pointercancel', endDrag);
 
     window.addEventListener('resize', handleResize);
-    document.addEventListener('pointerdown', handleDocumentPointerDown, true);
   }
 
   function collectRefs(container) {
     const byRole = (role) => container.querySelector(`[data-role="${role}"]`);
+    const byAction = (action) => container.querySelector(`[data-action="${action}"]`);
     return {
       container,
       toasts: byRole('toasts'),
       header: byRole('header'),
+      title: byRole('title'),
       body: byRole('body'),
       unitLabel: byRole('unit-label'),
-      statusPill: byRole('status-pill'),
       preview: byRole('preview'),
-      prevBtn: container.querySelector('[data-action="prev"]'),
-      playBtn: container.querySelector('[data-action="toggle"]'),
-      nextBtn: container.querySelector('[data-action="next"]'),
-      stopBtn: container.querySelector('[data-action="stop"]'),
-      rateBtn: container.querySelector('[data-action="rate"]'),
-      settingsBtn: container.querySelector('[data-action="settings"]'),
-      settingsPopover: byRole('settings-popover'),
+      slider: byRole('slider'),
+      percent: byRole('percent'),
+      timeLeft: byRole('time-left'),
+      settings: byRole('settings'),
+      settingsInner: byRole('settings-inner'),
+      voice: byRole('voice'),
+      chipSentence: byRole('chip-sentence'),
+      chipWord: byRole('chip-word'),
+      prevBtn: byAction('prev'),
+      playBtn: byAction('toggle'),
+      nextBtn: byAction('next'),
+      stopBtn: byAction('stop'),
+      rateBtn: byAction('rate'),
+      settingsBtn: byAction('settings'),
+      startOverBtn: byAction('start-over'),
+      resetColorsBtn: byAction('reset-colors'),
     };
   }
 
@@ -422,6 +625,7 @@ export function createWidget({ onControl } = {}) {
     (document.documentElement || document.body).appendChild(hostEl);
 
     applyPosition(position, { persist: false });
+    updateSettingsUi();
     render(lastState);
     if (fallbackText != null) showTextFallback(fallbackText);
   }
@@ -429,7 +633,6 @@ export function createWidget({ onControl } = {}) {
   function unmount() {
     if (!hostEl) return;
     window.removeEventListener('resize', handleResize);
-    document.removeEventListener('pointerdown', handleDocumentPointerDown, true);
     for (const timer of toastTimers) clearTimeout(timer);
     toastTimers.clear();
     hostEl.remove();
@@ -437,13 +640,14 @@ export function createWidget({ onControl } = {}) {
     shadow = null;
     refs = {};
     settingsOpen = false;
+    scrubbing = false;
     // The singleton below (see "Backward-compatible default export") keeps
     // this same createWidget() closure alive across unmount()/mount() pairs
     // -- one per ACTIVATE -- so without resetting these here, a freshly
-    // mounted widget briefly renders the PREVIOUS session's status pill,
-    // unit label, and preview/fallback text until the new session's first
-    // real PLAYBACK_STATE arrives (which can lag a second or more behind
-    // mount() due to TTS backend latency).
+    // mounted widget briefly renders the PREVIOUS session's title, progress
+    // and preview/fallback text until the new session's first real
+    // PLAYBACK_STATE arrives (which can lag a second or more behind mount()
+    // due to TTS backend latency).
     lastState = defaultPlaybackState();
     fallbackText = null;
     lastErrorCode = null;
@@ -456,6 +660,9 @@ export function createWidget({ onControl } = {}) {
     showTextFallback,
     toast,
     setPosition,
+    setSettings,
+    /** For tests: the closed shadow root is not reachable from the page. */
+    _shadowRoot: () => shadow,
   };
 }
 
@@ -594,6 +801,8 @@ function createResumeBanner({ onDecision } = {}) {
 let trackedSessionId = null;
 let trackedResumeContentKey = null;
 let singleton = null;
+/** Settings given before the player exists; applied when it is created. */
+let lastSettings = null;
 let resumeBanner = null;
 
 /** Last status seen from PLAYBACK_STATE — lets singletonControl() tell a
@@ -660,6 +869,7 @@ function sendResumeDecision({ accept, index }) {
 function ensureSingleton() {
   if (!singleton) {
     singleton = createWidget({ onControl: singletonControl });
+    if (lastSettings) singleton.setSettings(lastSettings);
     singleton.mount();
   }
   return singleton;
@@ -745,6 +955,15 @@ const defaultExport = {
   showTextFallback: (...args) => ensureSingleton().showTextFallback(...args),
   toast: (...args) => ensureSingleton().toast(...args),
   setPosition: (...args) => ensureSingleton().setPosition(...args),
+  /**
+   * Show the stored settings in the player's switches, voice list and
+   * colour row. Never mounts the player by itself.
+   * @param {object} settings
+   */
+  setSettings: (settings) => {
+    lastSettings = settings ? { ...settings } : null;
+    peekSingleton()?.setSettings(settings);
+  },
   /**
    * Register the play-from-selection resolver (content/main.js supplies it on
    * ACTIVATE). Passing a non-function clears it. See singletonControl().

@@ -378,6 +378,36 @@ await check('a skip afterwards starts its target from the top', async () => {
 await session.handleControlStop(sid, 'user-stop', TAB_ID);
 await settle();
 
+// --- 5b. backend unreachable ---------------------------------------------------
+
+console.log('\n5b. An unreachable voice server pauses the read, it does not skip sentences');
+
+clearAudioCache();
+const workingFetch = globalThis.fetch;
+globalThis.fetch = async () => {
+  throw new TypeError('Failed to fetch');
+};
+sid = await startSession(10, 'down');
+await session.handleControlPlay(sid, TAB_ID);
+await settle(2600); // tts-client retries twice (400ms + 1200ms + jitter) before giving up
+
+await check('the session pauses and names the problem; nothing is reported as skipped', async () => {
+  assertEqual(lastState().status, 'paused', 'session must pause');
+  assertEqual(lastState().index, 0, 'cursor must stay on the first sentence');
+  const toasts = tabMessages.filter((m) => m.type === MSG.TOAST).map((m) => m.payload.message);
+  assert(toasts.some((t) => /voice server/i.test(t)), `expected a voice-server toast, got: ${toasts.join(' | ')}`);
+  assert(!toasts.some((t) => /skipped/i.test(t)), 'no sentence may be reported as skipped');
+});
+
+await check('Play after the server is back reads from the same sentence', async () => {
+  globalThis.fetch = workingFetch;
+  runtimeMessages = [];
+  await session.handleControlPlay(sid, TAB_ID);
+  await settle(80);
+  assert(dispatchedIndices().includes(0), 'sentence 0 must be synthesized and dispatched after the retry');
+});
+globalThis.fetch = workingFetch;
+
 // --- 6. AudioQueue -------------------------------------------------------------
 
 console.log('\n6. AudioQueue: interrupted play(), pause position, start offset');

@@ -27,6 +27,29 @@ function isDebugEnabled() {
   }
 }
 
+/** @type {((level:string, scope:string, args:any[]) => void)|null} */
+let sink = null;
+
+/**
+ * Send a copy of every log line (all levels, debug mode on or off) to
+ * `fn`. The background worker and the content script use this to keep a
+ * short diagnostic trail in chrome.storage.local, so a failed read can be
+ * traced afterwards without DevTools open. See src/shared/debug-trail.js.
+ * @param {((level:string, scope:string, args:any[]) => void)|null} fn
+ */
+export function setLogSink(fn) {
+  sink = typeof fn === 'function' ? fn : null;
+}
+
+function toSink(level, scope, args) {
+  if (!sink) return;
+  try {
+    sink(level, scope, args);
+  } catch {
+    /* a broken sink must never break logging */
+  }
+}
+
 /**
  * @param {string} scope
  * @returns {{debug:Function, info:Function, warn:Function, error:Function}}
@@ -34,15 +57,23 @@ function isDebugEnabled() {
 export function createLogger(scope) {
   const prefix = `[boyle:${scope}]`;
 
-  const wrap = (consoleMethod) => (...args) => {
+  const wrap = (level, consoleMethod) => (...args) => {
+    toSink(level, scope, args);
     if (!isDebugEnabled()) return;
     consoleMethod(prefix, ...args);
   };
 
   return {
-    debug: wrap(console.debug ? console.debug.bind(console) : console.log.bind(console)),
-    info: wrap(console.info.bind(console)),
-    warn: (...args) => console.warn(prefix, ...args), // warnings/errors always surface
-    error: (...args) => console.error(prefix, ...args),
+    debug: wrap('debug', console.debug ? console.debug.bind(console) : console.log.bind(console)),
+    info: wrap('info', console.info.bind(console)),
+    // warnings/errors always surface
+    warn: (...args) => {
+      toSink('warn', scope, args);
+      console.warn(prefix, ...args);
+    },
+    error: (...args) => {
+      toSink('error', scope, args);
+      console.error(prefix, ...args);
+    },
   };
 }

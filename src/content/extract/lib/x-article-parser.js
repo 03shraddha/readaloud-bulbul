@@ -36,7 +36,7 @@
 import { isPunctuationOnly } from '../../../shared/text/normalize.js';
 import { isElementVisible } from './visibility.js';
 import { extractSentencesWithLocators, resolveLocatorToRange } from './range-mapper.js';
-import { SELECTORS, querySelector } from './x-selectors.js';
+import { SELECTORS, querySelector, queryAll } from './x-selectors.js';
 import { scrollIntoViewSmart } from './scroll.js';
 
 function sleep(ms) {
@@ -163,10 +163,69 @@ function buildTextBlockUnit(block, unitId, languageCode) {
  * @param {string} languageCode
  * @returns {import('../../../shared/types.js').ReadUnit[]}
  */
+const GROUP_CHILD_TAGS = new Set([
+  'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'BLOCKQUOTE', 'FIGURE', 'HR', 'PRE', 'DIV', 'SECTION',
+]);
+
+/**
+ * @param {Element} el
+ * @returns {boolean} true if `el` only groups paragraph-level children.
+ */
+function isBlockGroup(el) {
+  if (el.classList && el.classList.contains('contents')) return el.children.length > 0;
+  const kids = Array.from(el.children);
+  return kids.length > 1 && kids.every((k) => GROUP_CHILD_TAGS.has(k.tagName));
+}
+
+/**
+ * The paragraph-level blocks of an Article body, in reading order.
+ *
+ * Old layout: the body is one chain of single-child wrappers that ends in a
+ * flat list of blocks. descendToBranchPoint() finds that list.
+ *
+ * New layout (`.x-article-body`): the body has MANY direct children. Text
+ * runs sit in `div.contents` groups (each holding <p>, <h2>, <ul>, ...),
+ * and between the groups sit embedded tweets and figures. Taking only the
+ * first group, as this used to, read the opening paragraphs and then
+ * stopped: on an article with 30 groups, everything after the first
+ * embedded tweet was lost.
+ *
+ * An embedded tweet contributes its text only. Its author line, handle and
+ * like counts are card chrome, and reading them breaks up the essay.
+ * @param {Element} richTextEl
+ * @returns {Element[]}
+ */
+function collectBodyBlocks(richTextEl) {
+  const topLevel = Array.from(richTextEl.children);
+
+  if (topLevel.length <= 1) {
+    const component = querySelector(richTextEl, SELECTORS.articleRichTextComponent) || richTextEl;
+    const blockContainer = descendToBranchPoint(component);
+    return blockContainer.children.length ? Array.from(blockContainer.children) : [blockContainer];
+  }
+
+  const blocks = [];
+  for (const child of topLevel) {
+    let holdsTweet = false;
+    try {
+      holdsTweet = child.tagName === 'ARTICLE' || !!child.querySelector('article');
+    } catch {
+      holdsTweet = false;
+    }
+
+    if (holdsTweet) {
+      blocks.push(...queryAll(child, SELECTORS.tweetText));
+    } else if (isBlockGroup(child)) {
+      blocks.push(...Array.from(child.children));
+    } else {
+      blocks.push(child);
+    }
+  }
+  return blocks;
+}
+
 function buildBodyUnits(richTextEl, statusId, languageCode) {
-  const component = querySelector(richTextEl, SELECTORS.articleRichTextComponent) || richTextEl;
-  const blockContainer = descendToBranchPoint(component);
-  const blocks = blockContainer.children.length ? Array.from(blockContainer.children) : [blockContainer];
+  const blocks = collectBodyBlocks(richTextEl);
 
   const units = [];
   let ordinal = 1;
@@ -284,6 +343,22 @@ function buildTitleUnit(readView, statusId, languageCode) {
     ],
     meta: { isArticleView: true },
   };
+}
+
+/**
+ * The tweet cards embedded inside the Article body. They are part of the
+ * Article (collectBodyBlocks() reads their text in place), so the timeline
+ * feeder must not read them a second time as stand-alone tweets.
+ * @returns {Element[]}
+ */
+export function embeddedTweetArticles() {
+  const readView = querySelector(document, SELECTORS.articleReadView);
+  if (!readView) return [];
+  try {
+    return Array.from(readView.querySelectorAll('article'));
+  } catch {
+    return [];
+  }
 }
 
 /**

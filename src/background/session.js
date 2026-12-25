@@ -16,7 +16,12 @@
  */
 
 import { MSG, TARGET, makeEnvelope, safeSendTabMessage } from '../shared/messages.js';
-import { RATES, DEFAULT_RATE, SESSION_SNAPSHOT_TTL_MS } from '../shared/constants.js';
+import {
+  RATES,
+  DEFAULT_RATE,
+  SESSION_SNAPSHOT_TTL_MS,
+  DEFAULT_CHARS_PER_SECOND,
+} from '../shared/constants.js';
 import { createLogger } from '../shared/logger.js';
 import { PrefetchQueue } from './prefetch-queue.js';
 import * as offscreenManager from './offscreen-manager.js';
@@ -63,6 +68,9 @@ function idlePlaybackState() {
     contentKey: null,
     kind: null,
     error: null,
+    title: null,
+    progress: null,
+    secondsLeft: null,
   };
 }
 
@@ -121,6 +129,12 @@ class Session {
 
     /** @type {Map<number, number|null>} index -> durationHintMs, cleared once consumed */
     this.durationHints = new Map();
+    // For the progress bar: charPrefix[i] is the count of characters in the
+    // sentences before sentence i. Built lazily, dropped when units change.
+    this.charPrefix = null;
+    // Measured speech speed at 1x, for the "About N min left" label.
+    this.measuredChars = 0;
+    this.measuredMs = 0;
 
     // X/Twitter-only resume anchors (see shared_contracts §7).
     this.lastStatusId = null;
@@ -143,6 +157,7 @@ class Session {
    * @param {import('../shared/types.js').ReadUnit[]} units
    */
   ingestUnits(units) {
+    this.charPrefix = null;
     for (const unit of units || []) {
       this.unitMeta.set(unit.id, { kind: unit.kind, label: unit.label, meta: unit.meta });
       for (const sentence of unit.sentences || []) {
@@ -251,10 +266,16 @@ class Session {
    */
   markReady() {
     if (this.status === 'stopped' || this.destroyed) return;
+    log.info('session ready', this.sessionId, 'sentences', this.sentences?.length, 'cursor', this.cursor);
     this.status = 'paused';
     this.emitPlaybackState();
 
-    this.prefetchQueue.start(this.cursor);
+    // "Prepare audio on open": make the first sentences now, so Play starts
+    // at once. When the setting is off, nothing is sent to the voice server
+    // until the reader presses Play.
+    if (persistence.getCachedSettings()?.prepareAudio !== false) {
+      this.prefetchQueue.start(this.cursor);
+    }
   }
 
   /**
@@ -332,6 +353,7 @@ class Session {
   // --- CONTROL_* transitions -------------------------------------------------
 
   handleControlPlay() {
+    log.info('Play pressed; status', this.status, 'cursor', this.cursor);
     if (this.status === 'stopped' || this.status === 'error' || this.destroyed) return;
 
     // If a REQUEST_MORE_UNITS was left outstanding with its stall timer
@@ -340,6 +362,9 @@ class Session {
     // still-never-arriving response can eventually end the session instead
     // of hanging forever now that playback is live again.
     this.prefetchQueue.rearmStallTimerIfAwaiting();
+    this.prefetchQueue.resumeAfterBackendDown();
+    // With "Prepare audio on open" off, the queue has not started yet.
+    if (this.prefetchQueue.stopped) this.prefetchQueue.start(this.cursor);
 
     // First-ever Play: markReady() already started prefetching but audio
     // may genuinely still be in flight, so show 'buffering' rather than
@@ -396,6 +421,25 @@ class Session {
     persistence.flushProgress(this);
   }
 
+  /**
+   * The TTS backend did not answer at all. Pause where we are and tell the
+   * reader, so nothing is skipped. Play tries again.
+   */
+  handleBackendUnreachable() {
+    if (this.status === 'stopped' || this.destroyed) return;
+    const base = persistence.getCachedSettings()?.backendBaseUrl || 'the backend';
+    this.status = 'paused';
+    offscreenManager.sendToOffscreen(makeEnvelope(MSG.AUDIO_PAUSE, TARGET.OFFSCREEN, this.sessionId, {}));
+    this.emitPlaybackState();
+    this.sendToTab(
+      makeEnvelope(MSG.TOAST, TARGET.CONTENT, this.sessionId, {
+        level: 'error',
+        message: `Cannot reach the voice server at ${base}. Start it, then press Play.`,
+        code: 'NETWORK',
+      })
+    );
+  }
+
   handleControlToggle() {
     if (this.status === 'playing' || this.status === 'buffering') {
       this.handleControlPause();
@@ -432,7 +476,12 @@ class Session {
    * @param {import('../shared/types.js').ControlSeekPayload} payload
    */
   handleControlSeek(payload) {
-    const idx = Math.max(0, Math.floor(Number(payload?.index)) || 0);
+    // The progress slider sends a fraction of the whole text (0 to 1).
+    const fraction = Number(payload?.fraction);
+    const idx =
+      payload?.index == null && Number.isFinite(fraction)
+        ? this.indexForFraction(fraction)
+        : Math.max(0, Math.floor(Number(payload?.index)) || 0);
     // endIndex makes this a selection-only read: play idx..endIndex, then
     // pause. Anything that is not a whole number at or after idx is ignored
     // and the seek behaves as it always did.
@@ -664,6 +713,13 @@ class Session {
    * @param {import('../shared/types.js').SentenceEndedPayload} payload
    */
   handleSentenceEnded(payload) {
+    // Learn the real speech speed from each sentence that played to its end.
+    const chars = this.sentences[payload.index]?.text?.length || 0;
+    const ms = Number(payload?.durationMs);
+    if (chars > 0 && Number.isFinite(ms) && ms > 300) {
+      this.measuredChars += chars;
+      this.measuredMs += ms;
+    }
     this.durationHints.delete(payload.index);
     if (this.playhead && this.playhead.index === payload.index) this.playhead = null;
     this.prefetchQueue.onSentenceEnded(payload.index);
@@ -677,6 +733,16 @@ class Session {
     const ms = Number(_payload?.currentTimeMs);
     if (typeof index !== 'number' || index !== this.cursor || !Number.isFinite(ms)) return;
     this.playhead = { index, ms };
+    this.sendToTab(
+      makeEnvelope(MSG.PLAYBACK_PROGRESS, TARGET.CONTENT, this.sessionId, {
+        index,
+        sentenceId: this.sentences[index]?.id ?? null,
+        currentTimeMs: ms,
+        durationMs: Number(_payload?.durationMs) || null,
+        rate: this.rate,
+        playing: this.status === 'playing',
+      })
+    );
 
     // Offscreen sends one last tick as it pauses (see AudioQueue.pause()).
     // handleControlPause() already wrote the snapshot a moment before that
@@ -748,7 +814,78 @@ class Session {
       contentKey: this.contentKey,
       kind: this.kind,
       error: this.error,
+      title: this.title,
+      ...this.progressInfo(),
     };
+  }
+
+  /** @returns {number[]} characters before each sentence, plus the total at the end */
+  charPrefixSums() {
+    if (this.charPrefix && this.charPrefix.length === this.sentences.length + 1) return this.charPrefix;
+    const sums = new Array(this.sentences.length + 1);
+    let total = 0;
+    for (let i = 0; i < this.sentences.length; i++) {
+      sums[i] = total;
+      total += this.sentences[i]?.text?.length || 0;
+    }
+    sums[this.sentences.length] = total;
+    this.charPrefix = sums;
+    return sums;
+  }
+
+  /**
+   * Progress through the text by characters, and the time left at the
+   * current speed. A feed that still loads more content (an X timeline) has
+   * no known end, so both values are null there.
+   * @returns {{progress:number|null, secondsLeft:number|null}}
+   */
+  progressInfo() {
+    if (!this.exhausted || this.sentences.length === 0) return { progress: null, secondsLeft: null };
+    const sums = this.charPrefixSums();
+    const total = sums[sums.length - 1];
+    if (!total) return { progress: null, secondsLeft: null };
+    const cursor = Math.min(Math.max(this.cursor, 0), this.sentences.length - 1);
+    const before = sums[cursor];
+    const charsPerSecond =
+      this.measuredMs > 5000 ? this.measuredChars / (this.measuredMs / 1000) : DEFAULT_CHARS_PER_SECOND;
+    const secondsLeft = (total - before) / charsPerSecond / (this.rate || 1);
+    return { progress: before / total, secondsLeft: Math.round(secondsLeft) };
+  }
+
+  /**
+   * @param {number} fraction - 0 to 1 of the whole text
+   * @returns {number} the sentence that holds that point
+   */
+  indexForFraction(fraction) {
+    const sums = this.charPrefixSums();
+    const total = sums[sums.length - 1];
+    if (!total) return 0;
+    const target = Math.min(Math.max(fraction, 0), 1) * total;
+    let lo = 0;
+    let hi = this.sentences.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (sums[mid] <= target) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  /**
+   * A setting changed while this session runs.
+   * @param {string} key
+   */
+  handleSettingChanged(key) {
+    if (this.destroyed || this.status === 'stopped') return;
+    if (key === 'speaker') {
+      // Audio that waits in the player was made with the old voice. Drop it
+      // and make the current sentence again with the new one.
+      this.seekTo(Math.max(0, this.cursor), { stopAfter: this.stopAfterIndex });
+    } else if (key === 'prepareAudio') {
+      if (persistence.getCachedSettings()?.prepareAudio !== false && this.prefetchQueue.stopped) {
+        this.prefetchQueue.start(Math.max(0, this.cursor));
+      }
+    }
   }
 
   emitPlaybackState() {
@@ -761,6 +898,7 @@ class Session {
    */
   endSession(reason, message) {
     if (this.destroyed) return;
+    log.info('session ended', this.sessionId, 'reason', reason, message || '', 'cursor', this.cursor);
     this.destroyed = true;
     this.status = 'stopped';
 
@@ -1144,6 +1282,14 @@ export function endSessionForTab(tabId, reason) {
   if (current && current.tabId === tabId) {
     current.endSession(reason);
   }
+}
+
+/**
+ * A setting changed from the player or the options page.
+ * @param {string} key
+ */
+export function handleSettingChanged(key) {
+  if (current) current.handleSettingChanged(key);
 }
 
 /** Immediate progress flush for the active session (chrome.runtime.onSuspend). */

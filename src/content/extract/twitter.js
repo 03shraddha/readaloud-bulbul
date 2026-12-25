@@ -37,6 +37,7 @@ import {
   resolveArticleAnchor,
   ensureArticleVisible,
   waitForArticleStable,
+  embeddedTweetArticles,
 } from './lib/x-article-parser.js';
 import { scrollIntoViewSmart } from './lib/scroll.js';
 
@@ -143,9 +144,18 @@ async function extract() {
   }
   const article = extractArticleUnits({ languageCode: state.settings.languageCode || 'en-IN' });
   if (article) {
-    units = units.filter(
-      (u) => u.meta?.statusId !== article.statusId && u.meta?.rootStatusId !== article.statusId
-    );
+    // The read view is itself an <article>, and so is every tweet card
+    // embedded in its body. The feeder parsed each of them as a tweet; the
+    // Article units above already cover their text, so drop those units or
+    // every embedded tweet is read twice (once in place, once after the
+    // essay).
+    const coveredIds = new Set([article.statusId]);
+    const readView = querySelector(document, SELECTORS.articleReadView);
+    for (const el of [readView, ...embeddedTweetArticles()]) {
+      const id = el ? extractStatusId(el)?.statusId : null;
+      if (id) coveredIds.add(id);
+    }
+    units = units.filter((u) => !coveredIds.has(u.meta?.statusId) && !coveredIds.has(u.meta?.rootStatusId));
     units = [...article.units, ...units];
   }
 

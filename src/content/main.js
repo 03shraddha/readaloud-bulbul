@@ -32,11 +32,17 @@
 
 import { MSG, TARGET, makeEnvelope, isForTarget, safeSendRuntimeMessage } from '../shared/messages.js';
 import { createLogger } from '../shared/logger.js';
+import { startDebugTrail } from '../shared/debug-trail.js';
 import { getSettings } from '../shared/storage.js';
 import { SETTINGS_KEY } from '../shared/keys.js';
 import { getResolvedExtractor } from './extract/registry.js';
+import { setScrollPrefs } from './extract/lib/scroll.js';
 
 const log = createLogger('content:main');
+
+// Keep the last log lines in chrome.storage.local so a failed read can be
+// traced afterwards. See src/shared/debug-trail.js.
+startDebugTrail('content');
 
 /** @type {string|null} */
 let sessionId = null;
@@ -115,6 +121,39 @@ async function getWidget() {
   }
 }
 
+/** Marks the word that is being spoken. Created on first use. */
+let wordTracker = null;
+
+async function getWordTracker() {
+  if (wordTracker) return wordTracker;
+  try {
+    const url = chrome.runtime.getURL('src/content/ui/word-tracker.js');
+    const mod = await import(url);
+    const highlighter = await getHighlighter();
+    wordTracker = mod.createWordTracker({ onWord: (range) => highlighter?.setWord?.(range) });
+    return wordTracker;
+  } catch (err) {
+    log.warn('word tracker unavailable', err);
+    return null;
+  }
+}
+
+/**
+ * Push the current settings to everything on the page that shows them: the
+ * highlight colours, the scroll rules, and the player's own switches.
+ */
+async function applySettings() {
+  setScrollPrefs({
+    follow: currentSettings.autoScroll !== false,
+    center: currentSettings.centerLine === true,
+  });
+  widgetModule?.setSettings?.(currentSettings);
+  if (highlighterModule || activeExtractor) {
+    const highlighter = await getHighlighter();
+    highlighter?.setPalette?.(currentSettings.highlightPalette);
+  }
+}
+
 async function getHighlighter() {
   if (highlighterModule) return highlighterModule;
   try {
@@ -162,6 +201,7 @@ async function handleActivate() {
     // Every ACTIVATE starts a brand-new background Session whose flat
     // sentence array is empty, so session-local indices MUST restart at 0.
     teardown();
+    log.info('ACTIVATE on', location.host, location.pathname.slice(0, 60));
 
     activeExtractor = await getResolvedExtractor(location);
     if (!activeExtractor) {
@@ -183,6 +223,7 @@ async function handleActivate() {
     // Lets the widget's Play button start from a text selection when there is
     // one (play-from-selection); no-op if the widget build predates it.
     widget?.setStartResolver?.(resolveSelectionStartIndex);
+    await applySettings();
 
     await activeExtractor.init({
       log: createLogger(`content:${activeExtractor.id}`),
@@ -190,6 +231,14 @@ async function handleActivate() {
     });
 
     const result = await activeExtractor.extract();
+    log.info(
+      'extracted with',
+      activeExtractor.id,
+      'units',
+      result?.units?.length,
+      'sentences',
+      (result?.units || []).reduce((n, u) => n + (u.sentences?.length || 0), 0)
+    );
 
     // Position the page at the very first sentence right now, rather than
     // waiting for the first HIGHLIGHT_SENTENCE round-trip -- that depends on
@@ -354,6 +403,7 @@ async function handleHighlightSentence(payload) {
       // newer highlight it just finished painting over.
       if (isStaleHighlightRequest(requestId)) return;
       activeHighlightId = payload.sentenceId;
+      (await getWordTracker())?.setSentence(payload.sentenceId, anchor);
       await safeSendRuntimeMessage(
         makeEnvelope(MSG.HIGHLIGHT_RESULT, TARGET.BACKGROUND, sessionId, {
           sentenceId: payload.sentenceId,
@@ -513,6 +563,7 @@ async function clearActiveHighlight() {
   const highlighter = await getHighlighter();
   highlighter?.clear?.(activeHighlightId);
   activeHighlightId = null;
+  wordTracker?.clear();
 }
 
 async function handleClearHighlight(payload) {
@@ -520,6 +571,7 @@ async function handleClearHighlight(payload) {
   highlighter?.clear?.(payload?.sentenceId);
   if (payload?.sentenceId == null || payload.sentenceId === activeHighlightId) {
     activeHighlightId = null;
+    wordTracker?.clear();
   }
 }
 
@@ -570,10 +622,18 @@ function onRuntimeMessage(env, _sender, _sendResponse) {
       handleClearHighlight(env.payload);
       break;
     case MSG.SESSION_ENDED:
+      lastPlaybackStatus = 'idle';
       clearActiveHighlight();
       forwardToWidget(env.type, env.payload);
       break;
+    case MSG.PLAYBACK_PROGRESS:
+      wordTracker?.onProgress(env.payload);
+      break;
     case MSG.PLAYBACK_STATE:
+      lastPlaybackStatus = env.payload?.status ?? lastPlaybackStatus;
+      if (lastPlaybackStatus !== 'playing') wordTracker?.setPlaying(false);
+      forwardToWidget(env.type, env.payload);
+      break;
     case MSG.RESUME_AVAILABLE:
     case MSG.TOAST:
       forwardToWidget(env.type, env.payload);
@@ -622,6 +682,8 @@ function teardown() {
   lastSentUnits = [];
   lastKnownExhausted = false;
   activeHighlightId = null;
+  wordTracker?.clear();
+  lastPlaybackStatus = 'idle';
   // Synchronous best-effort: only possible if the module was already loaded
   // (pagehide gives us no time to await a dynamic import).
   highlighterModule?.clearAll?.();
@@ -632,6 +694,115 @@ function teardown() {
   // always calls teardown() before mounting a fresh widget, so this never
   // races the next mount — mount()/unmount() are independent, idempotent.
   widgetModule?.unmount?.();
+}
+
+// ---------------------------------------------------------------------------
+// Click a word in the article to play from there.
+// ---------------------------------------------------------------------------
+
+let lastPlaybackStatus = 'idle';
+let pressPoint = null;
+
+/** Things a click is meant for. A click on one of these never starts a read. */
+const CLICK_IGNORE_SELECTOR =
+  'a, button, input, textarea, select, summary, label, video, audio, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [contenteditable=""], [contenteditable="true"]';
+
+/**
+ * @param {number} x
+ * @param {number} y
+ * @returns {{node: Node, offset: number}|null} the text position under the pointer
+ */
+function textPositionAt(x, y) {
+  try {
+    if (typeof document.caretPositionFromPoint === 'function') {
+      const pos = document.caretPositionFromPoint(x, y);
+      if (pos && pos.offsetNode) return { node: pos.offsetNode, offset: pos.offset };
+    }
+    if (typeof document.caretRangeFromPoint === 'function') {
+      const range = document.caretRangeFromPoint(x, y);
+      if (range) return { node: range.startContainer, offset: range.startOffset };
+    }
+  } catch {
+    /* fall through */
+  }
+  return null;
+}
+
+/**
+ * The browser gives a caret position even for a click on empty space next
+ * to a line. Accept the click only when the pointer is on the ink of a word.
+ */
+function isOnWord(node, offset, x, y) {
+  if (!node || node.nodeType !== Node.TEXT_NODE) return false;
+  const text = node.data;
+  let start = Math.min(offset, text.length);
+  let end = start;
+  while (start > 0 && /\S/.test(text[start - 1])) start -= 1;
+  while (end < text.length && /\S/.test(text[end])) end += 1;
+  if (end <= start) return false;
+  try {
+    const word = document.createRange();
+    word.setStart(node, start);
+    word.setEnd(node, end);
+    return Array.from(word.getClientRects()).some(
+      (r) => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function findSentenceAt(node, offset) {
+  const ordered = Array.from(sentenceMap.values()).sort((a, b) => a.index - b.index);
+  for (const sentence of ordered) {
+    try {
+      const anchor = await activeExtractor.resolveAnchor(sentence);
+      if (!anchor) continue;
+      if (anchor.kind === 'range' && anchor.range) {
+        if (anchor.range.comparePoint(node, offset) === 0) return sentence;
+      } else if (anchor.kind === 'element' && anchor.element) {
+        if (anchor.element.contains(node)) return sentence;
+      }
+    } catch {
+      /* a detached range: try the next sentence */
+    }
+  }
+  return null;
+}
+
+function onPagePointerDown(e) {
+  pressPoint = { x: e.clientX, y: e.clientY };
+}
+
+async function onPageClick(e) {
+  if (!activeExtractor || !sessionId || sentenceMap.size === 0) return;
+  // No live session (not started yet, or closed): the page keeps its clicks.
+  if (lastPlaybackStatus === 'idle' || lastPlaybackStatus === 'stopped') return;
+  if (e.button !== 0 || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  // A drag selects text. It is not a click on a word.
+  if (pressPoint && Math.hypot(e.clientX - pressPoint.x, e.clientY - pressPoint.y) > 4) return;
+  const target = e.target;
+  if (!(target instanceof Element) || target.closest(CLICK_IGNORE_SELECTOR)) return;
+  if (target.closest('#boyle-root, #boyle-resume-root')) return;
+  try {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+  } catch {
+    /* no selection API: carry on */
+  }
+
+  const pos = textPositionAt(e.clientX, e.clientY);
+  if (!pos || !isOnWord(pos.node, pos.offset, e.clientX, e.clientY)) return;
+
+  const extractorAtClick = activeExtractor;
+  const sentence = await findSentenceAt(pos.node, pos.offset);
+  if (!sentence || activeExtractor !== extractorAtClick) return;
+
+  log.info('click on word: play from sentence', sentence.index);
+  sendControl(MSG.CONTROL_SEEK, { index: sentence.index });
+  if (lastPlaybackStatus !== 'playing' && lastPlaybackStatus !== 'buffering') {
+    sendControl(MSG.CONTROL_PLAY, {});
+  }
 }
 
 /** X routes that open on top of the page being read and leave it mounted. */
@@ -725,6 +896,7 @@ function watchSettings() {
       const change = changes[SETTINGS_KEY];
       if (!change || !change.newValue) return;
       Object.assign(currentSettings, change.newValue);
+      applySettings();
     });
   } catch (err) {
     log.debug('could not subscribe to settings changes', err);
@@ -735,6 +907,8 @@ function boot() {
   chrome.runtime.onMessage.addListener(onRuntimeMessage);
   watchSettings();
   window.addEventListener('pagehide', teardown);
+  window.addEventListener('pointerdown', onPagePointerDown, true);
+  window.addEventListener('click', onPageClick, true);
   watchForSpaNavigation();
   announceContentReady();
   log.debug('content main booted', { url: location.href });
