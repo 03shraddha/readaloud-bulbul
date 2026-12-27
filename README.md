@@ -4,11 +4,6 @@
 
 Boyle is a Chrome extension that reads web pages out loud.
 
-## Demo
-
-[Watch the demo video](docs/media/demo.mp4). Click through to GitHub's
-file page, which plays it inline.
-
 ## What it does
 
 - Reads articles, blogs, and most web pages aloud, sentence by sentence.
