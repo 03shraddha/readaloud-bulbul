@@ -434,7 +434,7 @@ class Session {
     this.sendToTab(
       makeEnvelope(MSG.TOAST, TARGET.CONTENT, this.sessionId, {
         level: 'error',
-        message: `Cannot reach the voice server at ${base}. Start it, then press Play.`,
+        message: `Cannot reach the voice server at ${base}. Press Play to try again. If this continues, run "npm run service:install" in the Boyle folder.`,
         code: 'NETWORK',
       })
     );

@@ -107,10 +107,18 @@ const isMainModule = !!process.argv[1] && import.meta.url === pathToFileURL(proc
 if (isMainModule) {
   logStartupWarnings();
   const app = createServer();
-  app.listen(config.port, () => {
+  const server = app.listen(config.port, config.host, () => {
     console.log(
       `[boyle-backend] listening on http://localhost:${config.port} (mock=${isMockMode()})`
     );
+  });
+  server.on('error', (err) => {
+    console.error(
+      err.code === 'EADDRINUSE'
+        ? `[boyle-backend] port ${config.port} is in use. The voice server probably runs already (npm run service:status).`
+        : `[boyle-backend] could not start: ${err.message}`
+    );
+    process.exit(1);
   });
 }
 

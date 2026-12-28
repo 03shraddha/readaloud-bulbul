@@ -17,11 +17,15 @@ Boyle is a Chrome extension that reads web pages out loud.
 1. Get a Sarvam API key at [sarvam.ai](https://www.sarvam.ai).
 2. Clone this repo and add your key to `backend/.env` (copy it from
    `backend/.env.example` first).
-3. Start the backend:
+3. Install the backend as a background service (macOS). You do this once:
    ```bash
    cd backend && npm install && cd ..
-   npm run backend
+   npm run service:install
    ```
+   It starts at login and starts again if it stops. `npm run service:status`
+   shows its state, and `npm run service:uninstall` removes it. If you change
+   `backend/.env` or move this folder, run `npm run service:install` again.
+   On other systems, use `npm run backend` and keep that terminal open.
 4. Load the extension in Chrome:
    - Go to `chrome://extensions`
    - Turn on **Developer mode**

@@ -10,6 +10,9 @@
   "scripts": {
     "backend": "node backend/server.js",
     "backend:mock": "MOCK_TTS=1 node backend/server.js",
+    "service:install": "node scripts/service.mjs install",
+    "service:status": "node scripts/service.mjs status",
+    "service:uninstall": "node scripts/service.mjs uninstall",
     "check": "node scripts/check-syntax.mjs"
   },
   "dependencies": {},

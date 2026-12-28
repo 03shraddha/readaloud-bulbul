@@ -54,6 +54,9 @@ function boolFromEnv(name) {
 
 export const config = Object.freeze({
   port: numFromEnv('PORT', 8787),
+  // This machine only: the server spends the owner's API key, so other devices
+  // on the network must not be able to reach it.
+  host: process.env.HOST || '127.0.0.1',
   sarvamApiKey: process.env.SARVAM_API_KEY || '',
   sarvamTtsBaseUrl: process.env.SARVAM_TTS_BASE_URL || 'https://api.sarvam.ai',
   sarvamTtsModel: process.env.SARVAM_TTS_MODEL || 'bulbul:v4-flash',
