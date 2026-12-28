@@ -135,6 +135,7 @@
  * @property {string} contentKey
  * @property {number} index
  * @property {string} status
+ * @property {number|null} [stopAfterIndex] - last sentence of a selection-only read
  * @property {number} rate
  * @property {number} [offsetMs] - position inside sentence `index` at the last pause
  * @property {number} updatedAt
@@ -166,6 +167,7 @@
  * @typedef {Object} AppendUnitsPayload
  * @property {ReadUnit[]} units
  * @property {boolean} exhausted
+ * @property {{kind:string, title:string, url:string, contentHash:string}} [source] - RESYNC_UNITS reply only
  */
 
 /**

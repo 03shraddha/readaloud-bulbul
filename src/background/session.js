@@ -33,6 +33,16 @@ const MIN_RATE = Math.min(...RATES);
 const MAX_RATE = Math.max(...RATES);
 const MAX_READ_STATUS_IDS = 500;
 
+/** No sign of life from the player for this long while it should be playing:
+ * check it. Ticks normally arrive about four times a second. */
+const AUDIO_WATCHDOG_MS = 4000;
+/** Restarts to try before the session pauses and tells the reader. */
+const AUDIO_WATCHDOG_TRIES = 3;
+
+/** The default speech speed counts as this much measured audio, so one short
+ * line ("October 9, 2026") cannot throw off the time-left estimate. */
+const SPEED_PRIOR_SECONDS = 30;
+
 /** @returns {string} */
 function genSessionId() {
   const rand = Math.random().toString(36).slice(2, 6);
@@ -126,6 +136,16 @@ class Session {
      * mid-way when its audio has to be sent again after a long pause. See
      * resumeOffsetFor(). */
     this.playhead = null;
+
+    /** Rebuilt after a service-worker restart, and the audio was playing when
+     * the old worker died. The next event from the player continues it. */
+    this.wasPlaying = false;
+    /** Continue playback as soon as the content script has sent the text. */
+    this.playWhenLoaded = false;
+
+    /** @type {ReturnType<typeof setTimeout>|null} see armAudioWatchdog() */
+    this.audioWatchdog = null;
+    this.audioWatchdogTries = 0;
 
     /** @type {Map<number, number|null>} index -> durationHintMs, cleared once consumed */
     this.durationHints = new Map();
@@ -282,8 +302,26 @@ class Session {
    * @param {import('../shared/types.js').AppendUnitsPayload} payload
    */
   appendUnits(payload) {
+    // Only the RESYNC_UNITS reply carries these: a session rebuilt from a
+    // snapshot knows its contentKey but not what it is reading.
+    if (payload.source) {
+      this.kind = this.kind ?? payload.source.kind ?? null;
+      this.title = this.title ?? payload.source.title ?? null;
+      this.url = this.url ?? payload.source.url ?? null;
+      this.contentHash = this.contentHash ?? payload.source.contentHash ?? null;
+    }
     this.ingestUnits(payload.units);
     this.exhausted = !!payload.exhausted;
+
+    if (this.playWhenLoaded && this.totalSentences > 0) {
+      this.playWhenLoaded = false;
+      if (this.exhausted && this.cursor >= this.totalSentences) {
+        this.endSession('completed');
+        return;
+      }
+      this.handleControlPlay(); // also starts the prefetch queue
+      return;
+    }
     // A recovered-from-snapshot session (see recoverSessionForTab()) starts
     // with prefetchQueue.stopped still true -- it deliberately never called
     // start() because it had no sentences to fill with yet, only a bare
@@ -296,6 +334,76 @@ class Session {
     } else {
       this.prefetchQueue.onUnitsAppended();
     }
+    if (payload.source) this.emitPlaybackState();
+  }
+
+  /**
+   * The service worker restarted while the audio page kept playing. Its
+   * events are the proof that audio runs, and they carry a position newer
+   * than the snapshot: continue from there.
+   * @param {number} index
+   * @param {{index:number, ms:number, durationMs:number|null}|null} playhead
+   */
+  continueAfterRestart(index, playhead) {
+    this.wasPlaying = false;
+    this.cursor = index;
+    this.playhead = playhead;
+    if (this.totalSentences > 0) this.handleControlPlay();
+    else this.playWhenLoaded = true;
+  }
+
+  /**
+   * The player ran out of audio before sentence `index` was ready.
+   * @param {number} index
+   */
+  waitForSentence(index) {
+    if (this.status !== 'playing' || !this.sentences[index]) return;
+    // The cursor must move first: while buffering, a SENTENCE_STARTED ahead
+    // of the cursor is treated as stale.
+    this.cursor = index;
+    this.playhead = null;
+    this.status = 'buffering';
+    this.emitPlaybackState();
+  }
+
+  // --- audio watchdog ---------------------------------------------------------
+
+  /**
+   * Chrome can close the audio page, or a clip can hang, without any event.
+   * The player then showed "playing" forever while nothing moved. Every sign
+   * of life re-arms this timer; when it runs out, restart from the playhead.
+   */
+  armAudioWatchdog() {
+    clearTimeout(this.audioWatchdog);
+    this.audioWatchdog = setTimeout(() => this.checkAudioAlive(), AUDIO_WATCHDOG_MS);
+  }
+
+  checkAudioAlive() {
+    if (this.destroyed || (this.status !== 'playing' && this.status !== 'buffering')) return;
+    const queue = this.prefetchQueue;
+    // Silence with a known cause: audio is being made, or text is loading.
+    if (queue.inFlight.size > 0 || queue.awaitingMoreUnits || queue.backendDown || this.sentences.length === 0) {
+      this.armAudioWatchdog();
+      return;
+    }
+
+    this.audioWatchdogTries += 1;
+    log.warn('no sign of life from the player', { index: this.cursor, attempt: this.audioWatchdogTries });
+    if (this.audioWatchdogTries > AUDIO_WATCHDOG_TRIES) {
+      this.audioWatchdogTries = 0;
+      this.handleControlPause();
+      this.sendToTab(
+        makeEnvelope(MSG.TOAST, TARGET.CONTENT, this.sessionId, {
+          level: 'error',
+          message: 'The audio stopped. Press Play to continue from here.',
+        })
+      );
+      return;
+    }
+    // Rebuilds a closed audio page and sends the audio again. If the page is
+    // still there but holds nothing to play, the second try sends it again.
+    if (this.audioWatchdogTries > 1) this.reseedOffscreenAudio();
+    this.handleControlPlay();
   }
 
   // --- offscreen document lifetime ------------------------------------------
@@ -355,6 +463,8 @@ class Session {
   handleControlPlay() {
     log.info('Play pressed; status', this.status, 'cursor', this.cursor);
     if (this.status === 'stopped' || this.status === 'error' || this.destroyed) return;
+    this.wasPlaying = false;
+    this.armAudioWatchdog();
 
     // If a REQUEST_MORE_UNITS was left outstanding with its stall timer
     // deferred (fired while paused; see PrefetchQueue._armStallTimer()),
@@ -415,6 +525,8 @@ class Session {
 
   handleControlPause() {
     if (this.status === 'stopped' || this.status === 'error' || this.destroyed) return;
+    this.wasPlaying = false;
+    this.playWhenLoaded = false;
     this.status = 'paused';
     offscreenManager.sendToOffscreen(makeEnvelope(MSG.AUDIO_PAUSE, TARGET.OFFSCREEN, this.sessionId, {}));
     this.emitPlaybackState();
@@ -732,7 +844,9 @@ class Session {
     const index = _payload?.index;
     const ms = Number(_payload?.currentTimeMs);
     if (typeof index !== 'number' || index !== this.cursor || !Number.isFinite(ms)) return;
-    this.playhead = { index, ms };
+    this.audioWatchdogTries = 0;
+    this.armAudioWatchdog();
+    this.playhead = { index, ms, durationMs: Number(_payload?.durationMs) || null };
     this.sendToTab(
       makeEnvelope(MSG.PLAYBACK_PROGRESS, TARGET.CONTENT, this.sessionId, {
         index,
@@ -741,6 +855,7 @@ class Session {
         durationMs: Number(_payload?.durationMs) || null,
         rate: this.rate,
         playing: this.status === 'playing',
+        ...this.progressInfo(),
       })
     );
 
@@ -845,9 +960,16 @@ class Session {
     const total = sums[sums.length - 1];
     if (!total) return { progress: null, secondsLeft: null };
     const cursor = Math.min(Math.max(this.cursor, 0), this.sentences.length - 1);
-    const before = sums[cursor];
+    let before = sums[cursor];
+    // Count the part of this sentence that has been spoken, so the bar moves
+    // while a long sentence plays.
+    const head = this.playhead;
+    if (head && head.index === cursor && head.durationMs > 0) {
+      before += (sums[cursor + 1] - before) * Math.min(1, head.ms / head.durationMs);
+    }
     const charsPerSecond =
-      this.measuredMs > 5000 ? this.measuredChars / (this.measuredMs / 1000) : DEFAULT_CHARS_PER_SECOND;
+      (this.measuredChars + DEFAULT_CHARS_PER_SECOND * SPEED_PRIOR_SECONDS) /
+      (this.measuredMs / 1000 + SPEED_PRIOR_SECONDS);
     const secondsLeft = (total - before) / charsPerSecond / (this.rate || 1);
     return { progress: before / total, secondsLeft: Math.round(secondsLeft) };
   }
@@ -901,6 +1023,7 @@ class Session {
     log.info('session ended', this.sessionId, 'reason', reason, message || '', 'cursor', this.cursor);
     this.destroyed = true;
     this.status = 'stopped';
+    clearTimeout(this.audioWatchdog);
 
     this.prefetchQueue.stop();
     offscreenManager.sendToOffscreen(makeEnvelope(MSG.AUDIO_STOP, TARGET.OFFSCREEN, this.sessionId, {}));
@@ -1001,7 +1124,26 @@ function requireCurrent(incomingSessionId, tabId) {
  * @param {number|null} tabId
  * @returns {Promise<Session|null>}
  */
-async function recoverSessionForTab(tabId) {
+function recoverSessionForTab(tabId) {
+  // Several messages can arrive at once on a fresh worker (the player alone
+  // sends four a second). They must share one recovery, or each would build
+  // its own Session and replace the one before.
+  if (!recovering) {
+    recovering = rebuildSession(tabId).finally(() => {
+      recovering = null;
+    });
+  }
+  return recovering.then((session) => (session && session.tabId === tabId ? session : null));
+}
+
+/** @type {Promise<Session|null>|null} */
+let recovering = null;
+
+/**
+ * @param {number|null} tabId
+ * @returns {Promise<Session|null>}
+ */
+async function rebuildSession(tabId) {
   if (tabId == null) return null;
 
   const snapshot = await persistence.readSessionSnapshot();
@@ -1022,18 +1164,24 @@ async function recoverSessionForTab(tabId) {
     return null;
   }
 
+  if (current) return current; // a new session started during the lookups above
+
   const recovered = new Session({ sessionId: snapshot.sessionId, tabId });
   recovered.contentKey = snapshot.contentKey;
   recovered.cursor = snapshot.index;
   recovered.rate = snapshot.rate;
   if (Number(snapshot.offsetMs) > 0) {
-    recovered.playhead = { index: snapshot.index, ms: Number(snapshot.offsetMs) };
+    recovered.playhead = { index: snapshot.index, ms: Number(snapshot.offsetMs), durationMs: null };
   }
+  if (Number.isInteger(snapshot.stopAfterIndex)) recovered.stopAfterIndex = snapshot.stopAfterIndex;
   // Re-establish as 'paused' -- never auto-resume audio off a bare SW
   // restart. This just unblocks the next CONTROL_* (e.g. the user pressing
   // play again) or the existing CONTENT_READY -> RESUME_AVAILABLE prompt
   // from silently no-op'ing against a null `current`.
+  // If the audio page survived and still plays, its next event continues the
+  // session: see continueFromPlayer().
   recovered.status = 'paused';
+  recovered.wasPlaying = snapshot.status === 'playing' || snapshot.status === 'buffering';
 
   // The snapshot carries only cursor/rate/contentKey -- NOT the sentence
   // array (chrome.storage would have to hold the whole article/thread to do
@@ -1229,20 +1377,58 @@ export async function handleHighlightResult(payload, incomingSessionId, tabId = 
   (await resolveCurrent(incomingSessionId, tabId))?.handleHighlightResult(payload);
 }
 
-export function handleSentenceStarted(payload) {
-  current?.handleSentenceStarted(payload);
+/**
+ * An event from the player reached a worker that has just restarted. Without
+ * this, the events were dropped: the audio ran out, and the player on the
+ * page stayed frozen at the last sentence.
+ * @param {string|null} sessionId
+ * @param {number} index - sentence to continue from
+ * @param {{index:number, ms:number, durationMs:number|null}|null} [playhead]
+ * @returns {boolean} true if the event was handled here
+ */
+function continueFromPlayer(sessionId, index, playhead = null) {
+  if (current && !current.wasPlaying && !current.playWhenLoaded) return false;
+  if (!Number.isInteger(index)) return true;
+
+  if (current) {
+    if (sessionId == null || current.sessionId === sessionId) current.continueAfterRestart(index, playhead);
+    return true;
+  }
+
+  persistence
+    .readSessionSnapshot()
+    .then(async (snapshot) => {
+      if (!snapshot || (sessionId != null && snapshot.sessionId !== sessionId)) return;
+      const session = await recoverSessionForTab(snapshot.tabId);
+      if (session?.wasPlaying) session.continueAfterRestart(index, playhead);
+    })
+    .catch((err) => log.error('recovery from a player event failed', err));
+  return true;
 }
 
-export function handleSentenceEnded(payload) {
-  current?.handleSentenceEnded(payload);
+export function handleSentenceStarted(payload, sessionId = null) {
+  if (continueFromPlayer(sessionId, payload?.index)) return;
+  current.handleSentenceStarted(payload);
 }
 
-export function handlePlaybackTick(payload) {
-  current?.handlePlaybackTick(payload);
+export function handleSentenceEnded(payload, sessionId = null) {
+  if (continueFromPlayer(sessionId, payload?.index + 1)) return;
+  current.handleSentenceEnded(payload);
 }
 
-export function handleQueueDrained(payload) {
-  current?.handleQueueDrained(payload);
+export function handlePlaybackTick(payload, sessionId = null) {
+  const head = {
+    index: payload?.index,
+    ms: Number(payload?.currentTimeMs) || 0,
+    durationMs: Number(payload?.durationMs) || null,
+  };
+  if (continueFromPlayer(sessionId, payload?.index, head)) return;
+  current.handlePlaybackTick(payload);
+}
+
+export function handleQueueDrained(payload, sessionId = null) {
+  if (continueFromPlayer(sessionId, payload?.lastIndex + 1)) return;
+  current.handleQueueDrained(payload);
 }
 
 export function handleBufferLow(payload) {

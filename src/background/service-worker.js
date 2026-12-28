@@ -129,19 +129,19 @@ function handleMessage(env, sender, sendResponse) {
       return undefined;
 
     case MSG.SENTENCE_STARTED:
-      session.handleSentenceStarted(env.payload);
+      session.handleSentenceStarted(env.payload, env.sessionId);
       return undefined;
 
     case MSG.SENTENCE_ENDED:
-      session.handleSentenceEnded(env.payload);
+      session.handleSentenceEnded(env.payload, env.sessionId);
       return undefined;
 
     case MSG.PLAYBACK_TICK:
-      session.handlePlaybackTick(env.payload);
+      session.handlePlaybackTick(env.payload, env.sessionId);
       return undefined;
 
     case MSG.QUEUE_DRAINED:
-      session.handleQueueDrained(env.payload);
+      session.handleQueueDrained(env.payload, env.sessionId);
       return undefined;
 
     case MSG.BUFFER_LOW:

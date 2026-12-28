@@ -525,7 +525,13 @@ export class PrefetchQueue {
    */
   handleQueueDrained(lastIndex) {
     const session = this.session;
-    if (this.dispatched.length > 0 || this.inFlight.size > 0) return; // more is already on the way
+    if (this.dispatched.length > 0) return; // more is already on the way
+    if (this.inFlight.size > 0) {
+      // The next sentence is still being made. Say so: "playing" in silence
+      // looks like a hang.
+      session.waitForSentence(lastIndex + 1);
+      return;
+    }
 
     // The selection has been read to its last sentence: pause there. Must
     // come before the end-of-content check, or a selection that happens to

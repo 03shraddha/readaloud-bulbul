@@ -309,6 +309,17 @@ export function createWidget({ onControl } = {}) {
     }
   }
 
+  /**
+   * Live position, about four times a second while audio plays.
+   * @param {{progress?:number|null, secondsLeft?:number|null}} payload
+   */
+  function setProgress(payload) {
+    if (!shadow || typeof payload?.progress !== 'number') return;
+    lastState.progress = payload.progress;
+    lastState.secondsLeft = payload.secondsLeft ?? null;
+    updateProgress();
+  }
+
   function updateControls() {
     const state = lastState;
     const hasSession = !!state.sessionId && state.index >= 0;
@@ -407,7 +418,13 @@ export function createWidget({ onControl } = {}) {
    */
   function render(state) {
     if (!state) return;
-    lastState = { ...defaultPlaybackState(), ...state };
+    const next = { ...defaultPlaybackState(), ...state };
+    // A session that was just rebuilt has no text yet. Keep what is on screen
+    // for the moment it takes to arrive.
+    if (next.sessionId && next.sessionId === lastState.sessionId && !next.totalSentences && lastState.totalSentences) {
+      for (const key of ['title', 'kind', 'progress', 'secondsLeft', 'totalSentences', 'exhausted']) next[key] = lastState[key];
+    }
+    lastState = next;
     if (!hostEl) return; // not mounted yet; state is retained for the next mount()
     updatePreview();
     updateControls();
@@ -657,6 +674,7 @@ export function createWidget({ onControl } = {}) {
     mount,
     unmount,
     render,
+    setProgress,
     showTextFallback,
     toast,
     setPosition,
@@ -952,6 +970,7 @@ const defaultExport = {
     lastStatus = 'idle';
   },
   render: (...args) => ensureSingleton().render(...args),
+  setProgress: (payload) => peekSingleton()?.setProgress(payload),
   showTextFallback: (...args) => ensureSingleton().showTextFallback(...args),
   toast: (...args) => ensureSingleton().toast(...args),
   setPosition: (...args) => ensureSingleton().setPosition(...args),

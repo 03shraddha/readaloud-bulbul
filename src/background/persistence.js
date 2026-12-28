@@ -382,6 +382,9 @@ export function handleResumeDecision(payload, tabId) {
 export function isArticleResumeValid(session, record) {
   if (!record) return false;
   if (session.kind !== 'article') return true;
+  // The contentKey includes the content hash, so an exact match is the same
+  // text. Records written after a worker restart used to have no contentHash.
+  if (record.contentKey && record.contentKey === session.contentKey) return true;
   return !!record.contentHash && record.contentHash === session.contentHash;
 }
 
@@ -405,6 +408,7 @@ export async function saveSessionSnapshot(session) {
       // service worker can still resume mid-sentence. See Session.playhead.
       offsetMs: session.playhead && session.playhead.index === session.cursor ? session.playhead.ms : 0,
       status: session.status,
+      stopAfterIndex: session.stopAfterIndex,
       rate: session.rate,
       updatedAt: Date.now(),
     });

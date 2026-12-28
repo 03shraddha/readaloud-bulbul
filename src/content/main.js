@@ -96,6 +96,10 @@ let lastSentUnits = [];
 /** The most recent `exhausted` flag reported alongside `lastSentUnits`. */
 let lastKnownExhausted = false;
 
+/** What this page is, sent again with RESYNC_UNITS.
+ * @type {{kind:string, title:string, url:string, contentHash:string}|null} */
+let lastSource = null;
+
 /** @type {ReturnType<typeof import('./ui/widget.js')>|null} */
 let widgetModule = null;
 
@@ -260,6 +264,12 @@ async function handleActivate() {
 
     lastSentUnits = units;
     lastKnownExhausted = !!result.exhausted;
+    lastSource = {
+      kind: activeExtractor.id,
+      title: result.title,
+      url: location.href,
+      contentHash: result.contentHash,
+    };
 
     await safeSendRuntimeMessage(
       makeEnvelope(MSG.START_READING, TARGET.BACKGROUND, sessionId, {
@@ -321,6 +331,7 @@ async function handleResyncUnits() {
     makeEnvelope(MSG.APPEND_UNITS, TARGET.BACKGROUND, sessionId, {
       units: lastSentUnits,
       exhausted: lastKnownExhausted,
+      source: lastSource,
     })
   );
 }
@@ -628,6 +639,7 @@ function onRuntimeMessage(env, _sender, _sendResponse) {
       break;
     case MSG.PLAYBACK_PROGRESS:
       wordTracker?.onProgress(env.payload);
+      widgetModule?.setProgress?.(env.payload);
       break;
     case MSG.PLAYBACK_STATE:
       lastPlaybackStatus = env.payload?.status ?? lastPlaybackStatus;

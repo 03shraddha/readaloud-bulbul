@@ -20,6 +20,8 @@ const STORE = 'sentences';
 const MAX_ENTRIES = 1500;
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const PRUNE_EVERY_N_WRITES = 60;
+/** A database that does not answer must not hold up the reading. */
+const READ_TIMEOUT_MS = 1500;
 
 let dbPromise = null;
 let writesSincePrune = 0;
@@ -66,20 +68,24 @@ async function idFor(key) {
  */
 export async function loadSavedAudio(key) {
   try {
-    const db = await openDb();
-    if (!db) return null;
-    const id = await idFor(key);
-    const row = await new Promise((resolve) => {
-      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(id);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
+    const row = await Promise.race([readRow(key), new Promise((r) => setTimeout(r, READ_TIMEOUT_MS, null))]);
     if (!row || !row.result || typeof row.result.audioBase64 !== 'string') return null;
     if (Date.now() - (row.savedAt || 0) > MAX_AGE_MS) return null;
     return row.result;
   } catch {
     return null;
   }
+}
+
+async function readRow(key) {
+  const db = await openDb();
+  if (!db) return null;
+  const id = await idFor(key);
+  return new Promise((resolve) => {
+    const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => resolve(null);
+  });
 }
 
 /**
