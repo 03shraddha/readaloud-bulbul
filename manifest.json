@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Boyle",
-  "version": "0.2.0",
-  "description": "Read any page aloud — sentence-by-sentence text-to-speech that works on articles, blogs, and social feeds, including X/Twitter timelines. Also hides ads.",
+  "version": "0.3.0",
+  "description": "Read any page aloud — sentence-by-sentence text-to-speech that works on articles, blogs, and social feeds, including X/Twitter timelines. Also hides ads, blocks distracting sites, keeps a timer on screen, and cleans up YouTube.",
   "background": {
     "service_worker": "src/background/service-worker.js",
     "type": "module"
@@ -26,6 +26,7 @@
   },
   "permissions": [
     "storage",
+    "alarms",
     "offscreen",
     "scripting",
     "activeTab",
@@ -33,13 +34,33 @@
     "contextMenus"
   ],
   "host_permissions": [
-    "http://localhost:8787/*"
-  ],
-  "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
   ],
   "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/focus/rules.js", "src/focus/guard.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/focus/timer.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "css": ["src/focus/youtube/content.css"],
+      "js": ["src/focus/youtube/settings.js", "src/focus/youtube/content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/embed/*", "https://www.youtube-nocookie.com/embed/*"],
+      "css": ["src/focus/youtube/content.css"],
+      "js": ["src/focus/youtube/settings.js", "src/focus/youtube/content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    },
     {
       "matches": ["http://*/*", "https://*/*"],
       "css": ["src/content/ads/ads.css"],
@@ -61,6 +82,7 @@
         "src/content/extract/*",
         "src/content/extract/lib/*",
         "src/content/ui/*",
+        "src/focus/blocked.html",
         "icons/*",
         "fonts/*"
       ],

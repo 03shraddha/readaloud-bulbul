@@ -6,8 +6,11 @@
  * open at a time. To add a tool, add a <section class="tool"> and a render
  * function.
  *
- * The popup writes nothing itself: it sends messages, and the service worker
- * saves (shared_contracts §7).
+ * This file holds the rows, "Read aloud" and "Hide ads". The other tools are in
+ * block.js, timer.js and youtube.js.
+ *
+ * The reader's settings are never written here: the popup sends messages, and
+ * the service worker saves (shared_contracts §7).
  */
 
 import { MSG, TARGET, makeEnvelope, safeSendRuntimeMessage } from '../shared/messages.js';
@@ -16,7 +19,11 @@ import { SETTINGS_KEY } from '../shared/keys.js';
 import { RATES, READING_VOICES } from '../shared/constants.js';
 import { siteOf, isReadable, isSiteListed, setSiteHidden } from '../shared/sites.js';
 import { formatTimeLeft } from '../shared/time-left.js';
+import { makeStrip } from '../shared/strip.js';
 import { ICONS } from '../content/ui/icons.js';
+import { startBlock } from './block.js';
+import { startTimer } from './timer.js';
+import { startYouTube } from './youtube.js';
 
 const REFRESH_MS = 1000;
 const $ = (id) => document.getElementById(id);
@@ -49,6 +56,7 @@ for (const row of rows) {
       other.setAttribute('aria-expanded', String(show));
       $(other.getAttribute('aria-controls')).hidden = !show;
     }
+    if (open) row.closest('.tool').scrollIntoView({ block: 'nearest' });
   });
 }
 
@@ -61,29 +69,14 @@ function fillVoices(speaker) {
   $('speaker').value = speaker;
 }
 
-for (const rate of RATES) {
-  const label = document.createElement('label');
-  const input = document.createElement('input');
-  input.type = 'radio';
-  input.name = 'rate';
-  input.value = String(rate);
-  input.ariaLabel = `${rate} times`;
-  input.addEventListener('change', () => {
-    showRate(rate);
+const rates = makeStrip($('rates'), {
+  name: 'rate',
+  options: RATES.map((rate) => ({ value: rate, label: String(rate), aria: `${rate} times` })),
+  onPick: (rate) => {
     if (hasSession()) send(MSG.CONTROL_SET_RATE, { rate });
     else saveSetting('rate', rate);
-  });
-  label.append(input, String(rate));
-  $('rates').append(label);
-}
-
-/** Move the raised thumb to the speed in use. */
-function showRate(rate) {
-  const index = RATES.indexOf(rate);
-  $('rates').style.setProperty('--index', index);
-  $('rates').classList.toggle('no-match', index < 0);
-  for (const input of $('rates').querySelectorAll('input')) input.checked = Number(input.value) === rate;
-}
+  },
+});
 
 function readStateText() {
   if (!readable) return 'Open a web page first';
@@ -151,7 +144,7 @@ $('adsAll').addEventListener('change', () => saveSetting('hideAds', $('adsAll').
 // --- Start ------------------------------------------------------------------
 
 function renderSettings() {
-  showRate(settings.rate);
+  rates.value = settings.rate;
   fillVoices(settings.speaker);
   renderAds();
 }
@@ -173,3 +166,7 @@ renderRead();
 showShortcut();
 refreshPlayback();
 setInterval(refreshPlayback, REFRESH_MS);
+
+startBlock(tab?.url);
+startTimer();
+startYouTube();

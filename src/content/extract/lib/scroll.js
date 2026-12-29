@@ -237,7 +237,8 @@ export function scrollIntoViewSmart(target, opts = {}) {
   const effectiveBlock = block !== 'nearest' && vh && isOversizedRect(rect, vh) ? 'start' : block;
 
   try {
-    if (typeof target.scrollIntoView === 'function') {
+    // 'start' takes the path below: it leaves room for a sticky site header.
+    if (effectiveBlock !== 'start' && typeof target.scrollIntoView === 'function') {
       // Element (and, in supporting browsers, Range) both implement this.
       target.scrollIntoView({ behavior, block: effectiveBlock, inline: 'nearest' });
       return true;
@@ -251,13 +252,14 @@ export function scrollIntoViewSmart(target, opts = {}) {
   // scrollIntoView isn't available/throws (older engines, some Range cases).
   try {
     let targetTop;
-    if (effectiveBlock === 'start') targetTop = 0;
+    if (effectiveBlock === 'start') targetTop = vh * COMFORT_MARGIN_RATIO;
     else if (effectiveBlock === 'end') targetTop = vh - rect.height;
     else targetTop = vh / 2 - rect.height / 2; // center / nearest fallback
 
     const delta = rect.top - targetTop;
     if (Math.abs(delta) < 2) return false;
-    window.scrollBy({ top: delta, left: 0, behavior });
+    // 'auto' would follow the site's own CSS and can animate.
+    window.scrollBy({ top: delta, left: 0, behavior: behavior === 'auto' ? 'instant' : behavior });
     return true;
   } catch {
     return false;

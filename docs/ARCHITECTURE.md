@@ -66,6 +66,11 @@ Key invariants:
 - **All shared vocabulary lives in `src/shared/`** (message names, storage
   schema, constants, text normalization), written once, read-only after.
 
+- **The focus tools are separate from the reader.** `src/focus/` has its own
+  messages (`target: "focus"`) and its own storage keys. It works when the
+  backend is off. `rules.js` runs as a classic content script and as a module
+  in the service worker, so it puts its functions on `globalThis.BoyleFocus`.
+
 See `docs/CONTRACTS.md` for the full message catalog, storage schema, and
 backend API contract.
 
@@ -111,12 +116,21 @@ src/offscreen/                audio playback document
 
 src/popup/                    menu under the toolbar icon, one row per tool
   popup.html / popup.js / popup.css
+  block.js / timer.js / youtube.js / ask-why.js
 
 src/content/ads/              hides ads, separate from the reader
   ads.css / hide-ads.js
 
+src/focus/                    block sites, timer, YouTube: separate from the reader
+  rules.js                      the decision to block, shared by every part
+  background.js                  makes every change, counts time, keeps history
+  guard.js                       content script: swaps a blocked site
+  blocked.* / week.*             the block page and "Your week"
+  timer.js                       content script: the timer on every site
+  youtube/                       settings list, content script, page rules
+
 src/options/                  extension options page
-  options.html / options.js / options.css
+  options.html / options.js / options.css / youtube.js
 
 backend/                      Node 20 + Express TTS proxy
   server.js / config.js / routes/ / lib/ / test/

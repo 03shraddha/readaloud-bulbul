@@ -129,6 +129,22 @@
         </div>
       </section>
 
+      <!-- YouTube -->
+      <section class="card" id="youtube" aria-labelledby="youtube-heading">
+        <h2 id="youtube-heading">YouTube</h2>
+
+        <label class="toggle-row" for="youtubeOn">
+          <span>
+            <span class="toggle-title">Clean up YouTube</span>
+            <span class="toggle-desc">Turn all of these on or off. It also works on videos inside other sites.</span>
+          </span>
+          <input type="checkbox" role="switch" class="switch" id="youtubeOn" />
+        </label>
+
+        <div id="youtubeRows"></div>
+        <button type="button" id="youtubeReset" class="key btn">Reset YouTube settings</button>
+      </section>
+
       <!-- Danger zone -->
       <section class="card card-danger" aria-labelledby="danger-heading">
         <h2 id="danger-heading">Reading positions</h2>
@@ -148,6 +164,8 @@
     </footer>
   </div>
 
+  <script src="../focus/youtube/settings.js"></script>
   <script type="module" src="options.js"></script>
+  <script type="module" src="youtube.js"></script>
 </body>
 </html>

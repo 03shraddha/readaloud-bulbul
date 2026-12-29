@@ -31,7 +31,7 @@ globalThis.chrome = {
   },
   tabs: {
     get: async (id) => ({ id }),
-    sendMessage: async (_id, env) => { toTab.push(env); onTabMessage(env); },
+    sendMessage: async (_id, env) => { toTab.push(env); return onTabMessage(env); },
   },
   offscreen: {
     hasDocument: async () => hasDoc,
@@ -176,6 +176,20 @@ await test('Chrome closes the audio page: the watchdog rebuilds it', async () =>
   assert.ok(sent('AUDIO_PLAY') >= 1);
   assert.ok(toOffscreen.some((e) => e.type === 'SENTENCE_AUDIO_READY' && e.payload.index === 0), 'same sentence again');
   session.endSessionForTab(TAB, 'user-stop');
+});
+
+await test('the page rewrites its own address: the reading goes on', async () => {
+  const session = await freshWorker();
+  session.prepareNewSession(TAB);
+  const ended = () => toTab.filter((e) => e.type === 'SESSION_ENDED').length;
+  onTabMessage = (env) => (env.type === 'CHECK_ALIVE' ? { alive: true } : undefined);
+  await session.endSessionIfPageGone(TAB);
+  assert.equal(ended(), 0, 'same page, new #hash');
+  onTabMessage = () => undefined;
+  await session.endSessionIfPageGone(TAB + 1);
+  assert.equal(ended(), 0, 'another tab');
+  await session.endSessionIfPageGone(TAB);
+  assert.equal(ended(), 1, 'a new page does not know the session');
 });
 
 console.log(`\nrestart-and-progress: ${passed} passed, 0 failed`);

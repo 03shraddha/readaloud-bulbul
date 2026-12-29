@@ -24,7 +24,7 @@
       <div class="panel" id="readPanel" hidden>
         <fieldset class="field">
           <legend>Speed</legend>
-          <div class="strip" id="rates"><span class="thumb" aria-hidden="true"></span></div>
+          <div id="rates"></div>
         </fieldset>
         <label class="field" for="speaker">
           <span>Voice</span>
@@ -52,8 +52,106 @@
         </label>
       </div>
     </section>
+
+    <section class="tool" data-tool="block">
+      <div class="row">
+        <button type="button" class="row-main" aria-expanded="false" aria-controls="blockPanel">
+          <span class="name">Block sites <span class="chevron" aria-hidden="true"></span></span>
+          <span class="state" id="blockState"></span>
+        </button>
+      </div>
+      <div class="panel" id="blockPanel" hidden>
+        <form class="add" id="addForm">
+          <input type="text" id="addSite" placeholder="Website, such as x.com" aria-label="Website to add" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <select id="addMode" aria-label="What to do with this website">
+            <option value="block">Block</option>
+            <option value="limit">Daily limit</option>
+            <option value="pause">Pause first</option>
+          </select>
+          <button class="key wide">Add</button>
+        </form>
+        <p class="note" id="blockNote" role="status"></p>
+        <ul class="sites" id="sites" aria-label="Websites on your list"></ul>
+
+        <div class="field" id="lockField">
+          <span id="lockLabel">Lock in: block the whole list</span>
+          <div class="lock">
+            <select id="lockLength" aria-labelledby="lockLabel">
+              <option value="25">25 minutes</option>
+              <option value="60" selected>1 hour</option>
+              <option value="120">2 hours</option>
+            </select>
+            <button type="button" class="key wide" id="lockBtn">Lock in</button>
+          </div>
+          <p class="note" id="lockNote" role="status"></p>
+        </div>
+
+        <div id="hours">
+          <label class="line" for="hoursOn">
+            <span>Block only at set hours</span>
+            <input type="checkbox" role="switch" class="switch" id="hoursOn" />
+          </label>
+          <form id="hoursForm" hidden>
+            <div class="days" id="days" role="group" aria-label="Days"></div>
+            <div class="times">
+              <input type="time" id="from" aria-label="From" required />
+              <span>to</span>
+              <input type="time" id="to" aria-label="To" required />
+            </div>
+            <button class="key wide" id="hoursSave">Save hours</button>
+          </form>
+          <p class="note" id="hoursNote" role="status"></p>
+        </div>
+
+        <a class="plain" href="../focus/week.html" target="_blank">See your week</a>
+      </div>
+    </section>
+
+    <section class="tool" data-tool="timer">
+      <div class="row">
+        <button type="button" class="row-main" aria-expanded="false" aria-controls="timerPanel">
+          <span class="name">Timer <span class="chevron" aria-hidden="true"></span></span>
+          <span class="state" id="timerState"></span>
+        </button>
+      </div>
+      <div class="panel" id="timerPanel" hidden>
+        <form class="panel-form" id="timerForm">
+          <fieldset class="field">
+            <legend>Minutes</legend>
+            <div id="timerLengths"></div>
+          </fieldset>
+          <label class="minutes" id="timerOwn" hidden>
+            <input type="number" id="timerMinutes" min="1" max="600" required /> minutes, up to 600
+          </label>
+          <button class="key wide">Start the timer</button>
+        </form>
+        <div class="ends" id="timerRunning" hidden>
+          <button type="button" class="key wide" id="timerPause"></button>
+          <button type="button" class="plain" id="timerStop">Stop the timer</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="tool" data-tool="youtube">
+      <div class="row">
+        <button type="button" class="row-main" aria-expanded="false" aria-controls="youtubePanel">
+          <span class="name">Clean up YouTube <span class="chevron" aria-hidden="true"></span></span>
+          <span class="state" id="youtubeState"></span>
+        </button>
+        <input type="checkbox" role="switch" class="switch" id="youtubeOn" aria-label="Clean up YouTube" />
+      </div>
+      <div class="panel" id="youtubePanel" hidden>
+        <fieldset class="field">
+          <legend>Hide</legend>
+          <div id="youtubeOptions"></div>
+        </fieldset>
+        <a class="plain" href="../options/options.html#youtube" target="_blank">See all YouTube settings</a>
+      </div>
+    </section>
   </main>
 
+  <script src="../focus/rules.js"></script>
+  <script src="../focus/youtube/settings.js"></script>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

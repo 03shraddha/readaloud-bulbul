@@ -1,0 +1,231 @@
+/* Every rule needs a boyle-yt-<key> attribute that content.js sets on <html>. */
+
+/* ---------- Shorts ---------- */
+html[boyle-yt-shorts] ytd-guide-entry-renderer:has(a[title="Shorts"]),
+html[boyle-yt-shorts] ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+html[boyle-yt-shorts] ytd-mini-guide-entry-renderer:has(a[aria-label="Shorts"]),
+html[boyle-yt-shorts] ytd-mini-guide-entry-renderer:has(a[title="Shorts"]),
+html[boyle-yt-shorts] ytd-reel-shelf-renderer,
+html[boyle-yt-shorts] ytd-rich-shelf-renderer[is-shorts],
+html[boyle-yt-shorts] ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+html[boyle-yt-shorts] ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model),
+html[boyle-yt-shorts] ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),
+html[boyle-yt-shorts] ytd-rich-grid-renderer[is-shorts-grid],
+html[boyle-yt-shorts] grid-shelf-view-model:has(ytm-shorts-lockup-view-model),
+html[boyle-yt-shorts] grid-shelf-view-model:has(a[href*="/shorts/"]),
+html[boyle-yt-shorts] ytd-item-section-renderer:has(> #contents > grid-shelf-view-model ytm-shorts-lockup-view-model) > #header,
+html[boyle-yt-shorts] ytd-rich-item-renderer:has(a[href*="/shorts/"]),
+html[boyle-yt-shorts] ytd-video-renderer:has(a[href*="/shorts/"]),
+html[boyle-yt-shorts] ytd-compact-video-renderer:has(a[href*="/shorts/"]),
+html[boyle-yt-shorts] ytd-grid-video-renderer:has(a[href*="/shorts/"]),
+html[boyle-yt-shorts] yt-lockup-view-model:has(a[href*="/shorts/"]),
+html[boyle-yt-shorts] ytd-notification-renderer:has(a[href^="/shorts/"]),
+html[boyle-yt-shorts] ytm-shorts-lockup-view-model,
+html[boyle-yt-shorts] ytm-shorts-lockup-view-model-v2,
+html[boyle-yt-shorts] yt-tab-shape[tab-title="Shorts"],
+html[boyle-yt-shorts] yt-chip-cloud-chip-renderer[boyle-yt-shorts-chip],
+html[boyle-yt-shorts] chip-shape[boyle-yt-shorts-chip],
+html[boyle-yt-shorts] #player-shorts-container,
+html[boyle-yt-shorts] ytd-shorts,
+html[boyle-yt-shorts] ytd-reel-video-renderer,
+html[boyle-yt-shorts] ytm-reel-shelf-renderer,
+html[boyle-yt-shorts] ytm-rich-grid-renderer.is_shorts,
+html[boyle-yt-shorts] ytm-video-with-context-renderer:has(a[href*="/shorts/"]),
+html[boyle-yt-shorts] ytm-pivot-bar-renderer > ytm-pivot-bar-item-renderer:has(.pivot-shorts) {
+  display: none !important;
+}
+
+/* ---------- Home and menus ---------- */
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #header,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] #contents.ytd-rich-grid-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-two-column-browse-results-renderer ytd-rich-grid-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-continuation-item-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-watch-card-rich-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-feed-nudge-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-rich-section-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-statement-banner-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-brand-video-singleton-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-ad-slot-renderer,
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] ytd-banner-promo-renderer,
+html[boyle-yt-feed] ytd-browse[role="main"]:not([page-subtype]):has(ytd-feed-filter-chip-bar-renderer) ytd-rich-grid-renderer,
+html[boyle-yt-feed] ytm-browse div[tab-identifier="FEwhat_to_watch"],
+html[boyle-yt-redirect_home][boyle-yt-feed]:not([boyle-yt-subs]) ytd-guide-entry-renderer:has(a[href="/"]),
+html[boyle-yt-redirect_home][boyle-yt-feed]:not([boyle-yt-subs]) ytd-mini-guide-entry-renderer[aria-label="Home"],
+html[boyle-yt-redirect_home][boyle-yt-feed]:not([boyle-yt-subs]) ytd-mini-guide-entry-renderer:has(a[aria-label="Home"]),
+html[boyle-yt-subs] ytd-guide-entry-renderer:has(a[href^="/feed/subscriptions"]),
+html[boyle-yt-subs] ytd-mini-guide-entry-renderer[aria-label="Subscriptions"],
+html[boyle-yt-subs] ytd-mini-guide-entry-renderer:has(a[aria-label="Subscriptions"]),
+html[boyle-yt-subs] ytd-guide-section-renderer:has(a[href^="/feed/channels"]),
+html[boyle-yt-subs] ytd-guide-collapsible-section-entry-renderer:has(a[href^="/feed/channels"]),
+html[boyle-yt-subs] ytd-browse[page-subtype="subscriptions"],
+html[boyle-yt-subs] ytm-pivot-bar-renderer > ytm-pivot-bar-item-renderer:has(.pivot-subs),
+html[boyle-yt-trending] ytd-guide-section-renderer:has(a[href^="/feed/storefront"]),
+html[boyle-yt-trending] ytd-guide-entry-renderer:has(a[href^="/feed/trending"]),
+html[boyle-yt-trending] ytd-guide-entry-renderer:has(a[href^="/feed/explore"]),
+html[boyle-yt-trending] ytd-guide-entry-renderer:has(a[href^="/feed/hype"]),
+html[boyle-yt-trending] ytd-mini-guide-entry-renderer[aria-label="Explore"],
+html[boyle-yt-trending] ytd-mini-guide-entry-renderer:has(a[aria-label="Explore"]),
+html[boyle-yt-trending] ytd-browse[page-subtype="trending"],
+html[boyle-yt-trending] ytm-pivot-bar-renderer > ytm-pivot-bar-item-renderer:has(.pivot-trending),
+html[boyle-yt-you] ytd-guide-entry-renderer:has(a[href="/feed/you"]),
+html[boyle-yt-you] ytd-guide-entry-renderer:has(a[href="/feed/history"]),
+html[boyle-yt-you] ytd-guide-entry-renderer:has(a[href^="/playlist?list=WL"]),
+html[boyle-yt-you] ytd-guide-entry-renderer:has(a[href="/feed/library"]),
+html[boyle-yt-you] ytd-mini-guide-entry-renderer[aria-label="You"],
+html[boyle-yt-you] ytd-mini-guide-entry-renderer:has(a[aria-label="You"]),
+html[boyle-yt-you] ytd-guide-collapsible-section-entry-renderer,
+html[boyle-yt-moreyt] ytd-guide-section-renderer:has(a[href^="https://music.youtube.com"]),
+html[boyle-yt-moreyt] ytd-guide-section-renderer:has(a[href^="https://studio.youtube.com"]),
+html[boyle-yt-moreyt] ytd-guide-section-renderer:has(a[href^="https://www.youtubekids.com"]),
+html[boyle-yt-header] #masthead-container,
+html[boyle-yt-header] #guide-spacer,
+html[boyle-yt-header] .mobile-topbar-header,
+html[boyle-yt-notifs] ytd-notification-topbar-button-renderer,
+html[boyle-yt-notifs] ytd-notification-topbar-button-shape-renderer,
+html[boyle-yt-notifs] ytd-masthead #buttons > ytd-notification-topbar-button-renderer,
+html[boyle-yt-search] ytd-search ytd-horizontal-card-list-renderer,
+html[boyle-yt-search] ytd-search ytd-shelf-renderer,
+html[boyle-yt-search] ytd-search ytd-reel-shelf-renderer,
+html[boyle-yt-search] ytd-search ytd-vertical-list-renderer:has(ytd-shelf-renderer),
+html[boyle-yt-search] ytd-search ytd-secondary-search-container-renderer,
+html[boyle-yt-search] ytd-search ytd-search-pyv-renderer {
+  display: none !important;
+}
+html[boyle-yt-header] ytd-page-manager#page-manager { margin-top: 0 !important; }
+html[boyle-yt-header] ytd-mini-guide-renderer { top: 0 !important; }
+html[boyle-yt-feed] ytd-browse[page-subtype="home"] { min-height: 40vh; }
+
+/* ---------- Watch page ---------- */
+html[boyle-yt-sidebar] ytd-watch-flexy #secondary,
+html[boyle-yt-sidebar] ytd-watch-flexy #secondary-inner,
+html[boyle-yt-recommended] ytd-watch-next-secondary-results-renderer,
+html[boyle-yt-recommended] ytd-watch-flexy #related,
+html[boyle-yt-recommended] .ytp-pause-overlay,
+html[boyle-yt-recommended] .ytp-suggestion-set,
+html[boyle-yt-recommended] ytm-item-section-renderer[section-identifier="related-items"],
+html[boyle-yt-chat] ytd-live-chat-frame#chat,
+html[boyle-yt-chat] #chat-container,
+html[boyle-yt-playlists] ytd-watch-flexy #playlist,
+html[boyle-yt-playlists] ytm-playlist,
+html[boyle-yt-donate] #donation-shelf,
+html[boyle-yt-donate] ytd-donation-shelf-renderer,
+html[boyle-yt-donate] ytm-donation-shelf-renderer-outer,
+html[boyle-yt-endscreen] .html5-endscreen:not(.mweb-endscreen),
+html[boyle-yt-endscreen] .ytp-endscreen-content,
+html[boyle-yt-endscreen] .ytp-fullscreen-grid,
+html[boyle-yt-endscreen] .ytp-mweb-endscreen-play-next,
+html[boyle-yt-endscreen] .ytp-mweb-endscreen-play-previous,
+html[boyle-yt-cards] .ytp-ce-element,
+html[boyle-yt-cards] .ytp-ce-hide-button-container,
+html[boyle-yt-cards] .ytp-cards-teaser,
+html[boyle-yt-cards] .ytp-cards-button,
+html[boyle-yt-comments] ytd-comments#comments,
+html[boyle-yt-comments] #comments,
+html[boyle-yt-comments] #comment-teaser,
+html[boyle-yt-comments] ytm-comment-section-renderer,
+html[boyle-yt-comments] ytm-comments-entry-point-header-renderer,
+html[boyle-yt-comments] ytm-engagement-panel,
+html[boyle-yt-prof] ytd-comment-view-model #author-thumbnail,
+html[boyle-yt-prof] ytd-comment-renderer #author-thumbnail,
+html[boyle-yt-prof] .comment-icon-container,
+html[boyle-yt-mix] ytd-compact-radio-renderer,
+html[boyle-yt-mix] ytd-radio-renderer,
+html[boyle-yt-mix] ytm-compact-radio-renderer,
+html[boyle-yt-mix] ytm-radio-renderer,
+html[boyle-yt-mix] .ytp-videowall-still[data-is-mix="true"],
+html[boyle-yt-mix] a[href*="start_radio=1"],
+html[boyle-yt-mix] ytd-rich-item-renderer:has(a[href*="start_radio=1"]),
+html[boyle-yt-mix] yt-lockup-view-model:has(a[href*="start_radio=1"]),
+html[boyle-yt-mix] yt-lockup-view-model:has(a[href*="list=RD"]),
+html[boyle-yt-merch] #clarify-box,
+html[boyle-yt-merch] #offer-module,
+html[boyle-yt-merch] #ticket-shelf,
+html[boyle-yt-merch] ytd-ticket-shelf-renderer,
+html[boyle-yt-merch] ytd-merch-shelf-renderer,
+html[boyle-yt-merch] ytd-product-item-renderer,
+html[boyle-yt-merch] yt-alert-with-actions-renderer,
+html[boyle-yt-merch] .ytp-drawer,
+html[boyle-yt-merch] ytm-compact-offer-module-renderer,
+html[boyle-yt-meta] ytd-watch-metadata,
+html[boyle-yt-meta] #primary-inner > #info,
+html[boyle-yt-meta] ytm-item-section-renderer[section-identifier="slim-video-metadata"],
+html[boyle-yt-bar] ytd-watch-metadata #actions,
+html[boyle-yt-bar] #info > #menu-container,
+html[boyle-yt-bar] .slim-video-metadata-actions,
+html[boyle-yt-channel] ytd-watch-metadata #owner,
+html[boyle-yt-channel] ytm-slim-owner-renderer,
+html[boyle-yt-desc] ytd-watch-metadata #description,
+html[boyle-yt-desc] ytd-watch-metadata #description-inner,
+html[boyle-yt-desc] ytm-slim-video-metadata-section-renderer .slim-video-metadata-info,
+html[boyle-yt-annotations] .annotation,
+html[boyle-yt-annotations] .iv-branding,
+html[boyle-yt-annotations] .ytp-iv-video-content,
+html[boyle-yt-autoplay] .ytp-autonav-endscreen,
+html[boyle-yt-autoplay] .ytp-autonav-endscreen-countdown-container,
+html[boyle-yt-autoplay] .ytp-next-button,
+html[boyle-yt-autoplay] .ytp-prev-button,
+html[boyle-yt-autoplay] button.ytp-autonav-toggle-button,
+html[boyle-yt-autoplay] .ytm-autonav-bar,
+html[boyle-yt-autoplay] .ytm-autonav-toggle-button-container {
+  display: none !important;
+}
+/* Playlists need their next and previous buttons back. */
+html[boyle-yt-autoplay] ytd-watch-flexy[playlist] .ytp-next-button,
+html[boyle-yt-autoplay] ytd-watch-flexy[playlist] .ytp-prev-button { display: inline-block !important; }
+/* Without the sidebar, let the video fill the window and sit in the middle. YouTube's own
+   max-width on #primary follows the window height, so the title stays in view. */
+html[boyle-yt-sidebar] ytd-watch-flexy[is-two-columns_]:not([full-bleed-player]) #columns.ytd-watch-flexy {
+  min-width: 0;
+}
+html[boyle-yt-sidebar] ytd-watch-flexy[is-two-columns_]:not([full-bleed-player]) #primary.ytd-watch-flexy {
+  margin-inline: 0;
+  padding-inline: 24px;
+}
+
+/* ---------- Extras ---------- */
+html[boyle-yt-thumbs] ytd-thumbnail img,
+html[boyle-yt-thumbs] yt-thumbnail-view-model img,
+html[boyle-yt-thumbs] .yt-core-image,
+html[boyle-yt-thumbs] ytd-playlist-thumbnail img {
+  filter: blur(18px) grayscale(0.6);
+  transition: filter 0.15s ease;
+}
+html[boyle-yt-thumbs] ytd-thumbnail:hover img,
+html[boyle-yt-thumbs] yt-thumbnail-view-model:hover img,
+html[boyle-yt-thumbs] ytd-playlist-thumbnail:hover img { filter: none; }
+html[boyle-yt-thumbs] ytd-watch-flexy #movie_player .yt-core-image { filter: none; }
+
+html[boyle-yt-stats] ytd-video-meta-block #metadata-line,
+html[boyle-yt-stats] yt-content-metadata-view-model .yt-content-metadata-view-model__metadata-row:has(span[role="text"]) span:nth-child(1),
+html[boyle-yt-stats] ytd-watch-metadata #info-container #info,
+html[boyle-yt-stats] ytd-watch-metadata like-button-view-model .yt-spec-button-shape-next__button-text-content,
+html[boyle-yt-stats] #segmented-like-button .yt-spec-button-shape-next__button-text-content,
+html[boyle-yt-stats] ytd-comment-view-model #vote-count-middle,
+html[boyle-yt-stats] ytd-comment-engagement-bar #vote-count-middle,
+html[boyle-yt-stats] #owner-sub-count,
+html[boyle-yt-stats] ytd-video-owner-renderer #owner-sub-count {
+  display: none !important;
+}
+
+html[boyle-yt-premium] ytd-guide-entry-renderer:has(a[href="/premium"]),
+html[boyle-yt-premium] #endpoint[href^="/premium"],
+html[boyle-yt-premium] ytd-mealbar-promo-renderer,
+html[boyle-yt-premium] ytd-primetime-promo-renderer,
+html[boyle-yt-premium] ytd-popup-container ytd-single-option-survey-renderer,
+html[boyle-yt-premium] ytd-guide-signin-promo-renderer,
+html[boyle-yt-premium] #masthead-ad,
+html[boyle-yt-premium] ytd-statement-banner-renderer,
+html[boyle-yt-premium] ytd-banner-promo-renderer-background,
+html[boyle-yt-premium] yt-mealbar-promo-renderer,
+html[boyle-yt-premium] ytd-button-renderer:has(a[href*="/premium"]) {
+  display: none !important;
+}
+
+html[boyle-yt-previews] ytd-video-preview,
+html[boyle-yt-previews] #video-preview,
+html[boyle-yt-previews] ytd-moving-thumbnail-renderer,
+html[boyle-yt-previews] yt-thumbnail-view-model .ytThumbnailHoverOverlay,
+html[boyle-yt-previews] ytd-thumbnail-overlay-inline-unplayable-renderer { display: none !important; }
+html[boyle-yt-previews] ytd-thumbnail-overlay-toggle-button-renderer { pointer-events: auto; }

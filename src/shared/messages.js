@@ -53,6 +53,8 @@ export const MSG = Object.freeze({
   RESUME_AVAILABLE: 'RESUME_AVAILABLE',
   TOAST: 'TOAST',
   RESYNC_UNITS: 'RESYNC_UNITS',
+  // Is this session's page still here? The page answers {alive: true}.
+  CHECK_ALIVE: 'CHECK_ALIVE',
 
   // --- background -> offscreen ---
   OFFSCREEN_INIT: 'OFFSCREEN_INIT',

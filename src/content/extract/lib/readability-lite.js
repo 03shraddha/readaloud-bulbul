@@ -15,7 +15,7 @@
  */
 
 import { walkDOM } from './dom-walk.js';
-import { isVisibleTextNode } from './visibility.js';
+import { isElementVisible, isVisibleTextNode } from './visibility.js';
 
 const CANDIDATE_SELECTOR = [
   'article',
@@ -128,6 +128,31 @@ function holdsMostOfContainer(el, container, name = '') {
   }
 }
 
+/** A box that asks for money has a line or two. An article has paragraphs. */
+const WALL_MIN_PARAGRAPHS = 2;
+const WALL_NAME_RE = /\bpaywall\b/gi;
+
+/**
+ * `paywall` names two opposite things: the box that asks the reader to pay,
+ * and (Indian Express, and the markup Google asks news sites for) the
+ * wrapper around the article text itself. Tell them apart by what is on
+ * screen: several long paragraphs that the page shows are the article.
+ * @param {Element} el
+ * @returns {boolean}
+ */
+function showsArticleText(el) {
+  try {
+    let shown = 0;
+    for (const p of el.querySelectorAll('p')) {
+      if ((p.textContent || '').trim().length < CLUSTER_MIN_PARAGRAPH_CHARS || !isElementVisible(p)) continue;
+      if (++shown >= WALL_MIN_PARAGRAPHS) return true;
+    }
+  } catch {
+    /* treat it as the box */
+  }
+  return false;
+}
+
 export function shouldStripElement(el, container) {
   if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
 
@@ -153,7 +178,10 @@ export function shouldStripElement(el, container) {
   if (role && STRIP_ROLE_RE.test(role.trim())) return !holdsMostOfContainer(el, container, role);
 
   const className = typeof el.className === 'string' ? el.className : '';
-  const idAndClass = `${el.id || ''} ${className}`.trim();
+  let idAndClass = `${el.id || ''} ${className}`.trim();
+  if (/\bpaywall\b/i.test(idAndClass) && showsArticleText(el)) {
+    idAndClass = idAndClass.replace(WALL_NAME_RE, ' '); // judge it by its other names
+  }
   if (idAndClass && STRIP_CLASS_ID_RE.test(idAndClass)) return !holdsMostOfContainer(el, container, idAndClass);
 
   return false;

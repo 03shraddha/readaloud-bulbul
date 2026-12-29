@@ -35,7 +35,7 @@ const MIME_TYPES = {
  * full success-response shape (plus an internal-only upstreamLatencyMs used
  * for logging, stripped before the field is sent to the client).
  */
-async function runSynthesis(params) {
+async function runSynthesis(params, clientGone) {
   if (isMockMode()) {
     const startedAt = Date.now();
     let mockResult;
@@ -61,7 +61,7 @@ async function runSynthesis(params) {
     };
   }
 
-  const upstream = await synthesizeUpstream(params);
+  const upstream = await synthesizeUpstream(params, clientGone);
   return {
     audio_base64: upstream.audioBase64,
     format: params.output_audio_codec,
@@ -77,11 +77,17 @@ async function runSynthesis(params) {
 }
 
 router.post('/synthesize', async (req, res) => {
+  // A click on another line drops the requests for the old place. Stop their
+  // voice work too, or it holds up the line the reader waits for.
+  const gone = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) gone.abort();
+  });
   try {
     const params = validateSynthesizeInput(req.body);
     req.charCount = params.text.length;
 
-    const result = await runSynthesis(params);
+    const result = await runSynthesis(params, gone.signal);
     req.upstreamLatencyMs = result.upstreamLatencyMs;
     req.mockFlag = result.mock;
 
@@ -90,6 +96,7 @@ router.post('/synthesize', async (req, res) => {
   } catch (err) {
     const appErr = err instanceof AppError ? err : ERRORS.internal(err?.message || 'Unexpected error');
     req.mockFlag = isMockMode();
+    if (appErr.code === 'CLIENT_GONE') return;
     console.error(`[boyle-backend] /v1/synthesize failed (${appErr.code}):`, appErr.message);
     res.status(appErr.status).json(errorBody(appErr));
   }

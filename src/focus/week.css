@@ -1,0 +1,73 @@
+/* src/focus/week.css: the parts of "Your week" that the settings page does not
+   have. The rest comes from theme.css and options.css. */
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  color: var(--boyle-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+th,
+td {
+  padding: 10px 0 10px 16px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+th:first-child,
+td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+td {
+  border-top: 1px solid rgba(150, 162, 184, 0.35);
+}
+
+td:first-child {
+  font-weight: 500;
+}
+
+#words {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#words li {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 2px 16px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+#words li + li {
+  border-top: 1px solid rgba(150, 162, 184, 0.35);
+}
+
+#words time,
+#words span {
+  color: var(--boyle-muted);
+  font-size: 13px;
+}
+
+#words p {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  #words li {
+    grid-template-columns: 1fr;
+  }
+}

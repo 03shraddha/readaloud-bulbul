@@ -47,7 +47,7 @@ async function testHealth() {
   const body = await res.json();
   assert.equal(body.ok, true);
   assert.equal(body.mock, true);
-  assert.equal(body.model, 'bulbul:v3');
+  assert.equal(body.model, 'bulbul:v4-flash');
   console.log('[smoke] GET /v1/health OK');
 }
 

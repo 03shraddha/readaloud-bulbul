@@ -74,6 +74,9 @@ let highlightRequestSeq = 0;
 /** @type {import('../shared/types.js').Extractor|null} */
 let activeExtractor = null;
 
+/** True while ACTIVATE looks for the text. */
+let extracting = false;
+
 /** Session-local map of sentenceId -> Sentence (WITH locator; never sent off-page). */
 const sentenceMap = new Map();
 
@@ -201,6 +204,7 @@ function assignIndicesAndStrip(units) {
 // ---------------------------------------------------------------------------
 
 async function handleActivate() {
+  extracting = true;
   try {
     // Every ACTIVATE starts a brand-new background Session whose flat
     // sentence array is empty, so session-local indices MUST restart at 0.
@@ -285,6 +289,8 @@ async function handleActivate() {
     );
   } catch (err) {
     log.error('ACTIVATE failed', err);
+  } finally {
+    extracting = false;
   }
 }
 
@@ -595,7 +601,7 @@ async function forwardToWidget(type, payload) {
  * Single content-side message endpoint. Routes background -> content
  * messages declared in shared_contracts §3.
  */
-function onRuntimeMessage(env, _sender, _sendResponse) {
+function onRuntimeMessage(env, _sender, sendResponse) {
   if (!isForTarget(env, TARGET.CONTENT)) return undefined;
 
   // ACTIVATE is what *establishes* the current session (each toolbar click
@@ -625,6 +631,10 @@ function onRuntimeMessage(env, _sender, _sendResponse) {
       break;
     case MSG.RESYNC_UNITS:
       handleResyncUnits();
+      break;
+    case MSG.CHECK_ALIVE:
+      // Another session's page never answers: see the filter above.
+      sendResponse({ alive: !!activeExtractor || extracting });
       break;
     case MSG.HIGHLIGHT_SENTENCE:
       handleHighlightSentence(env.payload);
@@ -709,7 +719,7 @@ function teardown() {
 }
 
 // ---------------------------------------------------------------------------
-// Click a word in the article to play from there.
+// Click a line in the article to play from there.
 // ---------------------------------------------------------------------------
 
 let lastPlaybackStatus = 'idle';
@@ -717,7 +727,12 @@ let pressPoint = null;
 
 /** Things a click is meant for. A click on one of these never starts a read. */
 const CLICK_IGNORE_SELECTOR =
-  'a, button, input, textarea, select, summary, label, video, audio, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [contenteditable=""], [contenteditable="true"]';
+  'a[href], button, input, textarea, select, summary, label, video, audio, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [contenteditable=""], [contenteditable="true"]';
+
+/** A hand moves a little during a click. Past this many pixels it is a drag. */
+const DRAG_PX = 10;
+/** How far past the end of a line a click still means that line. */
+const LINE_END_SLACK_PX = 24;
 
 /**
  * @param {number} x
@@ -741,37 +756,59 @@ function textPositionAt(x, y) {
 }
 
 /**
- * The browser gives a caret position even for a click on empty space next
- * to a line. Accept the click only when the pointer is on the ink of a word.
+ * The browser gives a caret position even for a click on empty space far
+ * from any text. Accept the click only when the pointer is on a line of this
+ * text: on a word, on the space between two words, in the gap between two
+ * lines, or just past the end of a line. A margin click stays a margin click.
  */
-function isOnWord(node, offset, x, y) {
-  if (!node || node.nodeType !== Node.TEXT_NODE) return false;
-  const text = node.data;
-  let start = Math.min(offset, text.length);
-  let end = start;
-  while (start > 0 && /\S/.test(text[start - 1])) start -= 1;
-  while (end < text.length && /\S/.test(text[end])) end += 1;
-  if (end <= start) return false;
+function isOnLine(node, x, y) {
+  if (!node || node.nodeType !== Node.TEXT_NODE || !node.data.trim()) return false;
   try {
-    const word = document.createRange();
-    word.setStart(node, start);
-    word.setEnd(node, end);
-    return Array.from(word.getClientRects()).some(
-      (r) => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2
-    );
+    const text = document.createRange();
+    text.selectNodeContents(node);
+    // The boxes hug the letters. The rest of the line height is a gap that
+    // looks like text to the reader, so share it between the two lines.
+    const lineHeight = parseFloat(getComputedStyle(node.parentElement).lineHeight) || 0;
+    return Array.from(text.getClientRects()).some((r) => {
+      const slackY = Math.max(3, (lineHeight - r.height) / 2 + 1);
+      return (
+        x >= r.left - LINE_END_SLACK_PX &&
+        x <= r.right + LINE_END_SLACK_PX &&
+        y >= r.top - slackY &&
+        y <= r.bottom + slackY
+      );
+    });
   } catch {
     return false;
   }
 }
 
+/** The nearest ancestor that is laid out as a block: a paragraph, a cell. */
+function blockOf(node) {
+  let el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+  while (el && getComputedStyle(el).display.startsWith('inline')) el = el.parentElement;
+  return el;
+}
+
+/**
+ * The sentence at a text position. A position between two sentences of one
+ * paragraph (the space after a full stop) belongs to the closest one there.
+ */
 async function findSentenceAt(node, offset) {
   const ordered = Array.from(sentenceMap.values()).sort((a, b) => a.index - b.index);
+  const block = blockOf(node);
+  let before = null;
   for (const sentence of ordered) {
     try {
       const anchor = await activeExtractor.resolveAnchor(sentence);
       if (!anchor) continue;
       if (anchor.kind === 'range' && anchor.range) {
-        if (anchor.range.comparePoint(node, offset) === 0) return sentence;
+        const side = anchor.range.comparePoint(node, offset);
+        if (side === 0) return sentence;
+        if (!block?.contains(anchor.range.startContainer)) continue;
+        // comparePoint: 1 = the click is after this sentence, -1 = before it.
+        if (side > 0) before = sentence;
+        else return before ?? sentence;
       } else if (anchor.kind === 'element' && anchor.element) {
         if (anchor.element.contains(node)) return sentence;
       }
@@ -779,11 +816,29 @@ async function findSentenceAt(node, offset) {
       /* a detached range: try the next sentence */
     }
   }
-  return null;
+  return before;
+}
+
+function selectedText() {
+  try {
+    const selection = window.getSelection();
+    return selection && !selection.isCollapsed ? selection.toString().trim() : '';
+  } catch {
+    return '';
+  }
 }
 
 function onPagePointerDown(e) {
-  pressPoint = { x: e.clientX, y: e.clientY };
+  pressPoint = { x: e.clientX, y: e.clientY, selected: selectedText() };
+}
+
+/** False once Boyle was reloaded or updated: this page holds the old copy. */
+function extensionIsAlive() {
+  try {
+    return !!chrome.runtime?.id;
+  } catch {
+    return false;
+  }
 }
 
 async function onPageClick(e) {
@@ -791,30 +846,45 @@ async function onPageClick(e) {
   // No live session (not started yet, or closed): the page keeps its clicks.
   if (lastPlaybackStatus === 'idle' || lastPlaybackStatus === 'stopped') return;
   if (e.button !== 0 || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  // A drag selects text. It is not a click on a word.
-  if (pressPoint && Math.hypot(e.clientX - pressPoint.x, e.clientY - pressPoint.y) > 4) return;
+  // The second click of a double click: the first one already moved the reading.
+  if (e.detail > 1) return;
+  // A drag selects text. It is not a click on a line.
+  if (pressPoint && Math.hypot(e.clientX - pressPoint.x, e.clientY - pressPoint.y) > DRAG_PX) return;
   const target = e.target;
   if (!(target instanceof Element) || target.closest(CLICK_IGNORE_SELECTOR)) return;
-  if (target.closest('#boyle-root, #boyle-resume-root')) return;
-  try {
-    const selection = window.getSelection();
-    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
-  } catch {
-    /* no selection API: carry on */
-  }
+  if (target.closest('#boyle-root, #boyle-resume-root, #boyle-timer')) return;
+  // Text that this press selected. Some pages keep an older selection alive
+  // through a click; that one says nothing about this click.
+  const selected = selectedText();
+  if (selected && selected !== pressPoint?.selected) return;
 
   const pos = textPositionAt(e.clientX, e.clientY);
-  if (!pos || !isOnWord(pos.node, pos.offset, e.clientX, e.clientY)) return;
+  if (!pos || !isOnLine(pos.node, e.clientX, e.clientY)) return;
+
+  if (!extensionIsAlive()) {
+    widgetModule?.onMessage?.(MSG.TOAST, {
+      level: 'info',
+      message: 'Boyle was updated. Reload this page to keep reading.',
+    });
+    return;
+  }
 
   const extractorAtClick = activeExtractor;
   const sentence = await findSentenceAt(pos.node, pos.offset);
-  if (!sentence || activeExtractor !== extractorAtClick) return;
+  if (activeExtractor !== extractorAtClick) return;
+  if (!sentence) {
+    log.info('click on text that is not part of the reading');
+    return;
+  }
 
-  log.info('click on word: play from sentence', sentence.index);
+  log.info('click on a line: play from sentence', sentence.index);
   sendControl(MSG.CONTROL_SEEK, { index: sentence.index });
   if (lastPlaybackStatus !== 'playing' && lastPlaybackStatus !== 'buffering') {
     sendControl(MSG.CONTROL_PLAY, {});
   }
+  // The voice can need a few seconds. Light up the line now, so the reader
+  // sees that the click worked.
+  handleHighlightSentence({ sentenceId: sentence.id, index: sentence.index, text: sentence.text });
 }
 
 /** X routes that open on top of the page being read and leave it mounted. */

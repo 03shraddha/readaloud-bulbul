@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Your week in Boyle</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <link rel="stylesheet" href="../options/options.css" />
+  <link rel="stylesheet" href="week.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <h1>Your week</h1>
+      <p>Last 7 days</p>
+    </header>
+
+    <main class="content">
+      <section class="card" aria-labelledby="sites-heading">
+        <h2 id="sites-heading">Sites on your list</h2>
+        <p class="hint" id="noSites" hidden>Nothing yet. This fills up as you browse.</p>
+        <div class="scroll">
+          <table id="sites" hidden>
+            <thead><tr><th>Site</th><th>Blocked</th><th>Opened</th><th>Time spent</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="words-heading">
+        <h2 id="words-heading">What you said you should be doing</h2>
+        <p class="hint" id="noWords" hidden>Nothing yet. The words you type to open a site show up here.</p>
+        <ul id="words"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="history-heading">
+        <h2 id="history-heading">History</h2>
+        <p class="hint">It stays on this computer. Boyle deletes entries after 30 days.</p>
+        <button type="button" class="key btn btn-danger" id="clear">Clear history</button>
+      </section>
+    </main>
+  </div>
+
+  <script src="rules.js"></script>
+  <script type="module" src="week.js"></script>
+  <script src="timer.js"></script>
+</body>
+</html>

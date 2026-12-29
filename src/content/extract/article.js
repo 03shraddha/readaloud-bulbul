@@ -137,12 +137,15 @@ async function revealLazyContent() {
     for (let i = 0; i < REVEAL_MAX_STEPS; i++) {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       const target = Math.min((i + 1) * step, Math.max(0, maxScroll));
-      window.scrollTo(0, target);
+      window.scrollTo({ top: target, left: 0, behavior: 'instant' });
       await sleep(REVEAL_STEP_WAIT_MS);
       if (target >= maxScroll) break;
     }
   } finally {
-    window.scrollTo(0, originalY);
+    // 'instant' matters: on a site with CSS smooth scrolling the way back was
+    // still moving when reading started, so a headline in full view counted as
+    // off screen and the page jumped.
+    window.scrollTo({ top: originalY, left: 0, behavior: 'instant' });
     await sleep(REVEAL_STEP_WAIT_MS);
   }
 }

@@ -13,14 +13,16 @@ import { ERRORS } from './errors.js';
  * @param {{text:string, language_code:string, speaker:string, pace:number,
  *          temperature:number, speech_sample_rate:number,
  *          output_audio_codec:string}} params
+ * @param {AbortSignal} [clientGone] - fires when the reader no longer wants this
  * @returns {Promise<{audioBase64:string, requestId:string|null, latencyMs:number}>}
  */
-export async function synthesizeUpstream(params) {
+export async function synthesizeUpstream(params, clientGone) {
   const { text, language_code, speaker, pace, temperature, speech_sample_rate, output_audio_codec } =
     params;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.upstreamTimeoutMs);
+  const signal = clientGone ? AbortSignal.any([controller.signal, clientGone]) : controller.signal;
   const startedAt = Date.now();
 
   let res;
@@ -41,9 +43,10 @@ export async function synthesizeUpstream(params) {
         speech_sample_rate,
         output_audio_codec,
       }),
-      signal: controller.signal,
+      signal,
     });
   } catch (err) {
+    if (clientGone?.aborted) throw ERRORS.clientGone();
     if (err && err.name === 'AbortError') {
       throw ERRORS.upstreamTimeout(`Upstream TTS request exceeded ${config.upstreamTimeoutMs}ms`);
     }

@@ -1,0 +1,140 @@
+/* src/focus/blocked.css: the page in place of a blocked site. The look comes
+   from src/shared/theme.css. */
+
+body {
+  display: grid;
+  min-height: 100vh;
+  padding: 40px 20px;
+  place-items: center;
+  background: var(--boyle-panel) fixed;
+  font-size: 15px;
+}
+
+main {
+  width: 100%;
+  max-width: 540px;
+  padding: 40px;
+  border-radius: 36px;
+  background: var(--boyle-panel);
+  box-shadow: var(--boyle-raised);
+}
+
+h1 {
+  margin: 0 0 32px -2px;
+  font-size: 44px;
+  font-weight: 250;
+  letter-spacing: -0.05em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+.field {
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+}
+
+.field > label:first-child,
+legend {
+  display: block;
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 500;
+}
+
+textarea {
+  padding: 14px 18px;
+  border-radius: 20px;
+}
+
+.hint {
+  color: var(--boyle-muted);
+  font-size: 13px;
+}
+
+#counter {
+  margin: 8px 0 0;
+}
+
+.other {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--boyle-muted);
+  font-size: 13px;
+}
+
+.other input {
+  width: 84px;
+}
+
+#submit {
+  width: 100%;
+  height: 52px;
+  border-radius: 26px;
+  font-size: 15px;
+}
+
+.error {
+  margin: 12px 0 0;
+  color: var(--boyle-danger);
+  font-size: 13px;
+}
+
+.error:empty {
+  display: none;
+}
+
+.ends {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.ends .plain {
+  flex: none;
+}
+
+/* The pause: a raised disc that breathes. */
+.circle {
+  width: 132px;
+  height: 132px;
+  margin: 12px auto 32px;
+  border-radius: 50%;
+  background: var(--boyle-accent);
+  box-shadow: var(--boyle-raised);
+  animation: breathe 5s ease-in-out infinite alternate;
+}
+
+#breathText {
+  margin: 0 0 24px;
+  text-align: center;
+}
+
+@keyframes breathe {
+  from {
+    transform: scale(0.75);
+  }
+
+  to {
+    transform: scale(1.1);
+  }
+}
+
+@media (max-width: 480px) {
+  main {
+    padding: 28px 22px;
+    border-radius: 28px;
+  }
+
+  h1 {
+    font-size: 34px;
+  }
+
+  .strip label {
+    font-size: 12px;
+  }
+}

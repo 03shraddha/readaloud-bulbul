@@ -1485,6 +1485,21 @@ export function endSessionForTab(tabId, reason) {
 }
 
 /**
+ * The address of this tab changed. End its session, unless the page that
+ * holds the text answers that it is still there.
+ * @param {number} tabId
+ */
+export async function endSessionIfPageGone(tabId) {
+  const session = current;
+  if (!session || session.tabId !== tabId) return;
+  const reply = await safeSendTabMessage(
+    tabId,
+    makeEnvelope(MSG.CHECK_ALIVE, TARGET.CONTENT, session.sessionId, {})
+  ).catch(() => null);
+  if (!reply?.alive && current === session) session.endSession('navigation');
+}
+
+/**
  * A new document announced itself in this tab. Chrome reports a reload with
  * no URL change, so onUpdated misses it. The new document knows none of the
  * old session's sentences: Play would give sound with no player and no

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blocked by Boyle</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <link rel="stylesheet" href="blocked.css" />
+</head>
+<body>
+  <main hidden>
+    <h1 id="heading"></h1>
+
+    <div id="breath" hidden>
+      <div class="circle" aria-hidden="true"></div>
+      <p id="breathText" role="status"></p>
+    </div>
+
+    <div class="field" id="words" hidden>
+      <label for="intention">What should you be doing right now?</label>
+      <textarea id="intention" rows="3" placeholder="I should finish the project that is due tomorrow"></textarea>
+      <p class="hint" id="counter" role="status"></p>
+    </div>
+
+    <fieldset class="field" id="openFor" hidden>
+      <legend>Open it for</legend>
+      <div id="lengths"></div>
+      <label class="other" id="other" hidden>
+        <input type="number" id="otherMinutes" min="1" max="600" value="15" /> minutes, up to 600
+      </label>
+    </fieldset>
+
+    <button type="button" class="key wide" id="submit" disabled></button>
+    <p class="error" id="error" role="alert"></p>
+
+    <div class="ends">
+      <span class="hint" id="footer"></span>
+      <button type="button" class="plain" id="close">Close this tab</button>
+    </div>
+  </main>
+
+  <script src="rules.js"></script>
+  <script type="module" src="blocked.js"></script>
+  <script src="timer.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
  * src/background/service-worker.js
  *
  * The extension's MV3 background service worker. Owns:
- *  - the SINGLE chrome.runtime.onMessage listener (filters on
+ *  - the reader's chrome.runtime.onMessage listener (filters on
  *    env.target === 'background', routes by env.type, and returns `true`
  *    ONLY for the messages that get a reply),
  *  - starting to read from the toolbar menu (src/popup) or the keyboard
@@ -23,6 +23,7 @@ import * as persistence from './persistence.js';
 import * as offscreenManager from './offscreen-manager.js';
 import { clearSavedAudio } from './audio-store.js';
 import { startAdsMenu } from './ads-menu.js';
+import { startFocus } from '../focus/background.js';
 import { isReadable } from '../shared/sites.js';
 
 const log = createLogger('background:sw');
@@ -48,8 +49,11 @@ persistence.loadSettingsCache();
 
 startAdsMenu();
 
+// "Block sites" and the timer. They have their own messages and storage.
+startFocus();
+
 // ---------------------------------------------------------------------------
-// The single chrome.runtime.onMessage listener
+// The reader's chrome.runtime.onMessage listener
 // ---------------------------------------------------------------------------
 
 /**
@@ -284,11 +288,13 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  // A real (non-SPA) navigation invalidates whatever session was reading
-  // this tab's previous document. SPA (pushState) navigations are handled
-  // content-side (main.js tears itself down) and don't fire this.
+  // A new document invalidates the session that was reading the old one. But
+  // Chrome sends this same event when a page only rewrites its own address
+  // (archive.is adds #selection-... on each click). Ask the page: if it still
+  // holds the session, the text is still there and the reading goes on. A
+  // move to another view in the same document is handled in main.js.
   if (changeInfo.status === 'loading' && changeInfo.url) {
-    session.endSessionForTab(tabId, 'navigation');
+    session.endSessionIfPageGone(tabId);
   }
 });
 

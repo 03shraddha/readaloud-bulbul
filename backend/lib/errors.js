@@ -51,5 +51,6 @@ export const ERRORS = {
     new AppError('UPSTREAM_TIMEOUT', message, { status: 504, retryable: true }),
   upstreamError: (message, upstreamStatus = null) =>
     new AppError('UPSTREAM_ERROR', message, { status: 502, retryable: true, upstreamStatus }),
+  clientGone: () => new AppError('CLIENT_GONE', 'The reader moved on', { status: 499, retryable: false }),
   internal: (message) => new AppError('INTERNAL', message, { status: 500, retryable: true }),
 };

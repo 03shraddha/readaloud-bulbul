@@ -164,7 +164,7 @@ function buildMarkup() {
       <span class="boyle-chip"><i data-role="chip-word"></i>Current word</span>
     </div>
     <button type="button" class="boyle-key boyle-wide-btn" data-action="start-over">Start over</button>
-    <p class="boyle-hint">Click a word in the article to play from there.</p>
+    <p class="boyle-hint">Click a line in the article to play from there.</p>
   </div>
 </div>
 <div class="boyle-body" data-role="body">
