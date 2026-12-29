@@ -102,6 +102,8 @@
  * @property {boolean} autoScroll
  * @property {boolean} skipPromoted
  * @property {boolean} announceRetweets
+ * @property {boolean} hideAds - hide ads and sponsored links on every site
+ * @property {string[]} adsAllowedSites - sites where ads stay visible
  * @property {'gradient'|'solid'|'underline'} highlightStyle
  * @property {{x:number|null,y:number|null}} widgetPosition
  * @property {number} volume

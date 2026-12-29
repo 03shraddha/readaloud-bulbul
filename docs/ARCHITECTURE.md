@@ -109,6 +109,12 @@ src/background/              service worker ("the brain")
 src/offscreen/                audio playback document
   offscreen.html / offscreen.js / audio-queue.js
 
+src/popup/                    menu under the toolbar icon, one row per tool
+  popup.html / popup.js / popup.css
+
+src/content/ads/              hides ads, separate from the reader
+  ads.css / hide-ads.js
+
 src/options/                  extension options page
   options.html / options.js / options.css
 

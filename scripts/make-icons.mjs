@@ -4,9 +4,8 @@
  *
  * Zero-dependency Node script that writes the four placeholder toolbar
  * icons by emitting raw PNG chunks (IHDR/IDAT/IEND, deflated via
- * node:zlib) — a rounded-square gradient glyph using the same
- * blue -> orange gradient cue as the widget (GRADIENT_FROM/GRADIENT_TO in
- * src/shared/constants.js). No Sarvam logo, monogram, or wordmark — this is
+ * node:zlib): a pale rounded key with an orange sound wave, in the colours of
+ * src/shared/theme.js. No Sarvam logo, monogram, or wordmark — this is
  * a generic abstract mark only.
  *
  * Keeps binary icon assets reproducible from source instead of checking in
@@ -23,9 +22,13 @@ const ICONS_DIR = join(__dirname, '..', 'icons');
 
 const SIZES = [16, 32, 48, 128];
 
-// Same hex values as src/shared/constants.js GRADIENT_FROM / GRADIENT_TO.
-const GRADIENT_FROM = [0x2f, 0x6b, 0xff]; // #2F6BFF
-const GRADIENT_TO = [0xff, 0x8a, 0x34]; // #FF8A34
+// The colours of src/shared/theme.js: a pale raised key with an orange wave.
+const KEY_LIGHT = [0xfb, 0xfc, 0xfd];
+const KEY_DARK = [0xd3, 0xda, 0xe5];
+const WAVE = [0xff, 0x6a, 0x33];
+
+/** Samples per pixel side, for smooth edges. */
+const SAMPLES = 6;
 
 function crc32(buf) {
   let crc = ~0;
@@ -54,82 +57,52 @@ function lerp(a, b, t) {
   return Math.round(a + (b - a) * t);
 }
 
+/** Is the point inside a rounded box? All values are parts of the icon size. */
+function inRoundedBox(x, y, x0, y0, x1, y1, r) {
+  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+  const dx = x - Math.min(Math.max(x, x0 + r), x1 - r);
+  const dy = y - Math.min(Math.max(y, y0 + r), y1 - r);
+  return dx * dx + dy * dy <= r * r;
+}
+
+/** @returns {number[]|null} the colour at a point, or null outside the icon */
+function colorAt(x, y) {
+  if (!inRoundedBox(x, y, 0, 0, 1, 1, 0.27)) return null;
+  const half = 0.052;
+  const bars = [0.15, 0.31, 0.21];
+  for (let i = 0; i < bars.length; i++) {
+    const cx = 0.5 + (i - 1) * 0.2;
+    if (inRoundedBox(x, y, cx - half, 0.5 - bars[i], cx + half, 0.5 + bars[i], half)) return WAVE;
+  }
+  const t = (x + y) / 2;
+  return KEY_LIGHT.map((c, k) => lerp(c, KEY_DARK[k], t));
+}
+
 /**
- * Renders a rounded-square diagonal-gradient glyph with a simple lighter
- * "play/soundwave" cue notch, as raw RGBA rows.
  * @param {number} size
- * @returns {Buffer} raw (unfiltered) RGBA pixel data, one 0x00 filter byte
- *   prepended per scanline, ready to deflate as PNG IDAT.
+ * @returns {Buffer} raw RGBA rows, each with a leading 0x00 filter byte
  */
 function renderRGBA(size) {
-  const radius = Math.max(2, Math.round(size * 0.22));
-  const rowBytes = size * 4;
-  const raw = Buffer.alloc((rowBytes + 1) * size);
-
-  const isInsideRoundedSquare = (x, y) => {
-    // Distance-based rounded-rect test against the nearest corner circle.
-    const cx = Math.min(Math.max(x, radius), size - 1 - radius);
-    const cy = Math.min(Math.max(y, radius), size - 1 - radius);
-    const dx = x - cx;
-    const dy = y - cy;
-    return dx * dx + dy * dy <= radius * radius + 0.5;
-  };
-
+  const rowBytes = size * 4 + 1;
+  const raw = Buffer.alloc(rowBytes * size);
   for (let y = 0; y < size; y++) {
-    const rowStart = y * (rowBytes + 1);
-    raw[rowStart] = 0; // filter type 0 (None) for this scanline
     for (let x = 0; x < size; x++) {
-      const offset = rowStart + 1 + x * 4;
-      const inside = isInsideRoundedSquare(x, y);
-
-      if (!inside) {
-        // Transparent outside the rounded square.
-        raw[offset] = 0;
-        raw[offset + 1] = 0;
-        raw[offset + 2] = 0;
-        raw[offset + 3] = 0;
-        continue;
+      const sum = [0, 0, 0];
+      let hits = 0;
+      for (let s = 0; s < SAMPLES * SAMPLES; s++) {
+        const px = (x + ((s % SAMPLES) + 0.5) / SAMPLES) / size;
+        const py = (y + (Math.floor(s / SAMPLES) + 0.5) / SAMPLES) / size;
+        const color = colorAt(px, py);
+        if (!color) continue;
+        hits++;
+        color.forEach((c, k) => (sum[k] += c));
       }
-
-      const t = (x + y) / (2 * (size - 1));
-      let r = lerp(GRADIENT_FROM[0], GRADIENT_TO[0], t);
-      let g = lerp(GRADIENT_FROM[1], GRADIENT_TO[1], t);
-      let b = lerp(GRADIENT_FROM[2], GRADIENT_TO[2], t);
-
-      // Simple abstract "sound bar" glyph: three vertical bars of varying
-      // height, drawn in a lightened tone, centered in the square.
-      const barW = Math.max(1, Math.round(size * 0.11));
-      const gap = Math.max(1, Math.round(size * 0.09));
-      const totalW = barW * 3 + gap * 2;
-      const startX = Math.round((size - totalW) / 2);
-      const heights = [0.4, 0.75, 0.55];
-      const baseY = Math.round(size * 0.78);
-
-      let inBar = false;
-      for (let i = 0; i < 3; i++) {
-        const barX0 = startX + i * (barW + gap);
-        const barX1 = barX0 + barW;
-        const barH = Math.round(size * heights[i]);
-        const barY0 = baseY - barH;
-        if (x >= barX0 && x < barX1 && y >= barY0 && y <= baseY) {
-          inBar = true;
-          break;
-        }
-      }
-
-      if (inBar) {
-        r = Math.min(255, r + 70);
-        g = Math.min(255, g + 70);
-        b = Math.min(255, b + 70);
-      }
-
-      raw[offset] = r;
-      raw[offset + 1] = g;
-      raw[offset + 2] = b;
-      raw[offset + 3] = 255;
+      if (!hits) continue;
+      const offset = y * rowBytes + 1 + x * 4;
+      sum.forEach((c, k) => (raw[offset + k] = Math.round(c / hits)));
+      raw[offset + 3] = Math.round((255 * hits) / (SAMPLES * SAMPLES));
     }
   }
-
   return raw;
 }
 

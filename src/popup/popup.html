@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Boyle</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>Boyle</h1>
+    <button type="button" class="key round" id="settingsBtn" aria-label="Settings" title="Settings"></button>
+  </header>
+
+  <main>
+    <section class="tool" data-tool="read">
+      <div class="row">
+        <button type="button" class="row-main" aria-expanded="false" aria-controls="readPanel">
+          <span class="name">Read aloud <span class="chevron" aria-hidden="true"></span></span>
+          <span class="state" id="readState"></span>
+        </button>
+        <button type="button" class="key round play" id="readBtn" aria-label="Read this page"></button>
+      </div>
+      <div class="panel" id="readPanel" hidden>
+        <fieldset class="field">
+          <legend>Speed</legend>
+          <div class="strip" id="rates"><span class="thumb" aria-hidden="true"></span></div>
+        </fieldset>
+        <label class="field" for="speaker">
+          <span>Voice</span>
+          <select id="speaker"></select>
+        </label>
+        <div class="line" id="shortcutLine" hidden>
+          <span>Shortcut</span>
+          <kbd id="shortcut"></kbd>
+        </div>
+      </div>
+    </section>
+
+    <section class="tool" data-tool="ads">
+      <div class="row">
+        <button type="button" class="row-main" aria-expanded="false" aria-controls="adsPanel">
+          <span class="name">Hide ads <span class="chevron" aria-hidden="true"></span></span>
+          <span class="state" id="adsState"></span>
+        </button>
+        <input type="checkbox" role="switch" class="switch" id="adsSite" aria-label="Hide ads on this site" />
+      </div>
+      <div class="panel" id="adsPanel" hidden>
+        <label class="line" for="adsAll">
+          <span>All sites</span>
+          <input type="checkbox" role="switch" class="switch" id="adsAll" />
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

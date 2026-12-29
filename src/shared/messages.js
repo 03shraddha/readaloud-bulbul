@@ -36,6 +36,9 @@ export const MSG = Object.freeze({
   HIGHLIGHT_RESULT: 'HIGHLIGHT_RESULT',
   RESUME_DECISION: 'RESUME_DECISION',
 
+  // --- popup -> background ---
+  TOGGLE_READING: 'TOGGLE_READING',
+
   // --- background -> content ---
   ACTIVATE: 'ACTIVATE',
   SESSION_STARTED: 'SESSION_STARTED',

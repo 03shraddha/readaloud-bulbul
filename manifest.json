@@ -1,14 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Boyle",
-  "version": "0.1.0",
-  "description": "Read any page aloud — sentence-by-sentence text-to-speech that works on articles, blogs, and social feeds, including X/Twitter timelines.",
+  "version": "0.2.0",
+  "description": "Read any page aloud — sentence-by-sentence text-to-speech that works on articles, blogs, and social feeds, including X/Twitter timelines. Also hides ads.",
   "background": {
     "service_worker": "src/background/service-worker.js",
     "type": "module"
   },
   "action": {
-    "default_title": "Boyle: read this page aloud"
+    "default_title": "Boyle",
+    "default_popup": "src/popup/popup.html"
+  },
+  "commands": {
+    "toggle-reading": {
+      "suggested_key": { "default": "Alt+Shift+R" },
+      "description": "Read this page aloud, or pause"
+    }
   },
   "options_page": "src/options/options.html",
   "icons": {
@@ -22,7 +29,8 @@
     "offscreen",
     "scripting",
     "activeTab",
-    "tabs"
+    "tabs",
+    "contextMenus"
   ],
   "host_permissions": [
     "http://localhost:8787/*"
@@ -32,6 +40,12 @@
     "https://*/*"
   ],
   "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "css": ["src/content/ads/ads.css"],
+      "js": ["src/content/ads/hide-ads.js"],
+      "run_at": "document_start"
+    },
     {
       "matches": ["<all_urls>"],
       "js": ["src/content/loader.js"],
@@ -47,7 +61,8 @@
         "src/content/extract/*",
         "src/content/extract/lib/*",
         "src/content/ui/*",
-        "icons/*"
+        "icons/*",
+        "fonts/*"
       ],
       "matches": ["<all_urls>"]
     }

@@ -9,20 +9,18 @@
  * this page can read (and, here, write) settings directly.
  *
  * Never hardcodes a value that exists as a shared constant — languages,
- * rates, the health endpoint path, and the gradient colors all come from
+ * rates and the health endpoint path all come from
  * src/shared/constants.js.
  */
 
 import { getSettings, patchSettings } from '../shared/storage.js';
-import { PROGRESS_INDEX_KEY } from '../shared/keys.js';
+import { PROGRESS_INDEX_KEY, SETTINGS_KEY } from '../shared/keys.js';
 import {
   RATES,
   SUPPORTED_LANGUAGES,
   DEFAULT_SPEAKER,
   HEALTH_PATH,
   VOICES_PATH,
-  GRADIENT_FROM,
-  GRADIENT_TO,
 } from '../shared/constants.js';
 import { createLogger } from '../shared/logger.js';
 
@@ -70,20 +68,14 @@ const els = {
   autoScroll: document.getElementById('autoScroll'),
   skipPromoted: document.getElementById('skipPromoted'),
   announceRetweets: document.getElementById('announceRetweets'),
+  hideAds: document.getElementById('hideAds'),
+  adsSites: document.getElementById('adsSites'),
+  adsSitesEmpty: document.getElementById('adsSitesEmpty'),
   progressCount: document.getElementById('progressCount'),
   clearProgressBtn: document.getElementById('clearProgressBtn'),
   clearProgressStatus: document.getElementById('clearProgressStatus'),
   saveStatus: document.getElementById('saveStatus'),
 };
-
-// ---------------------------------------------------------------------------
-// Setup: gradient identity (values from constants.js, not hardcoded here)
-// ---------------------------------------------------------------------------
-
-function applyGradientIdentity() {
-  document.documentElement.style.setProperty('--gradient-from', GRADIENT_FROM);
-  document.documentElement.style.setProperty('--gradient-to', GRADIENT_TO);
-}
 
 // ---------------------------------------------------------------------------
 // Populate static option lists
@@ -148,8 +140,34 @@ async function loadFormFromSettings() {
   els.autoScroll.checked = !!settings.autoScroll;
   els.skipPromoted.checked = !!settings.skipPromoted;
   els.announceRetweets.checked = !!settings.announceRetweets;
+  renderAds(settings);
 
   return settings;
+}
+
+/** @param {import('../shared/types.js').Settings} settings */
+function renderAds(settings) {
+  const sites = settings.adsAllowedSites;
+  els.hideAds.checked = settings.hideAds;
+  els.adsSitesEmpty.hidden = sites.length > 0;
+  els.adsSites.replaceChildren(
+    ...sites.map((site) => {
+      const row = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = site;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'key btn';
+      button.textContent = 'Hide ads';
+      button.setAttribute('aria-label', `Hide ads on ${site}`);
+      button.addEventListener('click', async () => {
+        const { adsAllowedSites } = await getSettings();
+        save({ adsAllowedSites: adsAllowedSites.filter((s) => s !== site) });
+      });
+      row.append(name, button);
+      return row;
+    })
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -176,7 +194,7 @@ async function save(patch) {
     flashSaveStatus('Saved');
   } catch (err) {
     log.error('failed to save settings', err);
-    flashSaveStatus('Could not save — see console', true);
+    flashSaveStatus('Could not save: see the console', true);
   }
 }
 
@@ -229,13 +247,13 @@ async function ensureBackendPermission(urlString) {
     if (!granted) {
       return {
         ok: false,
-        error: `Permission for ${pattern} was denied — keeping the previous backend URL.`,
+        error: `Permission for ${pattern} was denied. Keeping the previous backend URL.`,
       };
     }
     return { ok: true };
   } catch (err) {
     log.error('permission request failed', err);
-    return { ok: false, error: 'Could not request permission for that URL — see console.' };
+    return { ok: false, error: 'Could not request permission for that URL: see the console.' };
   }
 }
 
@@ -304,6 +322,15 @@ function wireFormEvents() {
 
   els.announceRetweets.addEventListener('change', () => {
     save({ announceRetweets: els.announceRetweets.checked });
+  });
+
+  els.hideAds.addEventListener('change', () => {
+    save({ hideAds: els.hideAds.checked });
+  });
+
+  // The right-click menu can change these two while this page is open.
+  chrome.storage.onChanged.addListener(async (changes, area) => {
+    if (area === 'local' && changes[SETTINGS_KEY]) renderAds(await getSettings());
   });
 
   els.testConnectionBtn.addEventListener('click', testConnection);
@@ -408,7 +435,7 @@ async function clearAllProgress() {
     await refreshProgressCount();
   } catch (err) {
     log.error('failed to clear progress', err);
-    els.clearProgressStatus.textContent = 'Could not clear reading positions — see console.';
+    els.clearProgressStatus.textContent = 'Could not clear reading positions: see the console.';
     els.clearProgressStatus.classList.add('is-error');
   } finally {
     els.clearProgressBtn.disabled = false;
@@ -420,7 +447,6 @@ async function clearAllProgress() {
 // ---------------------------------------------------------------------------
 
 async function boot() {
-  applyGradientIdentity();
   await loadFormFromSettings();
   wireFormEvents();
   await refreshProgressCount();

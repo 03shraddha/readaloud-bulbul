@@ -81,6 +81,10 @@ its own key by construction, verified by the contract-check harness.
 `CONTROL_PLAY/PAUSE/TOGGLE/STOP/SKIP/SEEK/SET_RATE/SET_OPTION`, `REQUEST_STATE`,
 `HIGHLIGHT_RESULT`, `RESUME_DECISION`.
 
+The toolbar menu (`src/popup`) sends `TOGGLE_READING` (reply: `{ ok }`, false on a page Boyle cannot read), `REQUEST_STATE`,
+`CONTROL_SET_RATE` and `CONTROL_SET_OPTION`. It is not in a tab, so it puts
+`tabId` in the payload.
+
 **background → content**: `ACTIVATE`, `SESSION_STARTED`, `SESSION_ENDED`,
 `PLAYBACK_STATE`, `HIGHLIGHT_SENTENCE`, `CLEAR_HIGHLIGHT`, `REQUEST_MORE_UNITS`,
 `RESUME_AVAILABLE`, `TOAST`.
@@ -93,6 +97,7 @@ its own key by construction, verified by the contract-check harness.
 `BUFFER_LOW`, `PLAYBACK_ERROR`.
 
 `CONTROL_SET_OPTION.key` is one of: `autoScroll`, `skipPromoted`, `announceRetweets`,
+`hideAds`, `adsAllowedSites`,
 `highlightStyle`, `languageCode`, `speaker`, `backendBaseUrl` — background persists
 the change into `ra.settings`. (Note: `rate`, `pace`, and `temperature` are not in
 this key set — `rate` has its own `CONTROL_SET_RATE` message, and `pace`/`temperature`

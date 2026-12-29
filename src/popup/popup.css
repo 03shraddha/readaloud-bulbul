@@ -1,0 +1,220 @@
+/* src/popup/popup.css: the menu under the toolbar icon. The look comes from
+   src/shared/theme.css. */
+
+body {
+  width: 328px;
+  padding: 18px;
+  background: var(--boyle-panel);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px 16px 16px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+.round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--boyle-muted);
+}
+
+.play {
+  width: 46px;
+  height: 46px;
+  color: var(--boyle-accent);
+}
+
+.play svg {
+  width: 20px;
+  height: 20px;
+}
+
+main {
+  display: grid;
+  gap: 16px;
+}
+
+.tool {
+  border-radius: 24px;
+  background: var(--boyle-key);
+  box-shadow: var(--boyle-raised);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  min-height: 74px;
+  padding-right: 14px;
+}
+
+.row-main {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0 12px 0 18px;
+  border-radius: 24px;
+  text-align: left;
+}
+
+.row-main:focus-visible {
+  outline-offset: -3px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.chevron {
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border: solid var(--boyle-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  transition: transform 180ms var(--boyle-ease-out);
+}
+
+[aria-expanded='true'] .chevron {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+.state {
+  display: block;
+  overflow: hidden;
+  color: var(--boyle-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state.is-live::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--boyle-accent);
+  content: '';
+  vertical-align: 1px;
+}
+
+/* The height changes at once: Chrome resizes the whole window with it, and
+   that stutters when it is animated. Only the content fades in. */
+.panel {
+  display: grid;
+  gap: 14px;
+  padding: 2px 14px 18px 18px;
+  animation: panel-in 160ms var(--boyle-ease-out);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.field {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field > span,
+legend {
+  display: block;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--boyle-muted);
+  font-size: 12px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 26px;
+}
+
+kbd {
+  color: var(--boyle-muted);
+  font: 13px var(--boyle-mono);
+}
+
+/* The speeds: a pressed-in strip with one raised thumb that slides. */
+.strip {
+  --index: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 5px;
+  border-radius: 18px;
+  background: var(--boyle-surface);
+  box-shadow: var(--boyle-pressed);
+}
+
+.thumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc((100% - 10px) / 7);
+  border-radius: 13px;
+  background: var(--boyle-key);
+  box-shadow: var(--boyle-raised-sm);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 260ms var(--boyle-ease-out);
+}
+
+.no-match .thumb {
+  display: none;
+}
+
+.strip label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.strip label:has(:checked) {
+  color: var(--boyle-accent-ink);
+}
+
+.strip label:has(:focus-visible) {
+  outline: 2px solid var(--boyle-accent-ink);
+}
+
+.strip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}

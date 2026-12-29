@@ -1,0 +1,63 @@
+/*
+ * src/content/ads/ads.css
+ *
+ * Hides ads. Chrome adds this file to every page before the page draws, so
+ * an ad does not flash first. Nothing here applies until hide-ads.js puts
+ * `data-boyle-ads` on <html>, so one attribute turns it all on or off.
+ *
+ * The list holds only sure signs of an ad. It must stay the same as SURE_ADS
+ * in hide-ads.js (test/hide-ads.test.mjs checks this). Names that are only a
+ * hint, such as `.ad-container`, are checked first in hide-ads.js.
+ *
+ * The :not() part keeps Google's full-screen ads that open on a link click.
+ * Google holds the link until the reader closes that ad. If the ad is hidden,
+ * the reader cannot close it, and the page looks frozen.
+ */
+html[data-boyle-ads] :is(
+  [data-google-query-id],
+  iframe[id^="google_ads_iframe"],
+  [id^="google_ads_iframe"][id$="__container__"],
+  [id^="div-gpt-ad"],
+  [id^="gpt_ad_"],
+  [id^="gpt-ad-"],
+  ins.adsbygoogle,
+  .google-auto-placed,
+  iframe[id^="aswift_"],
+  iframe[src*="doubleclick.net"],
+  iframe[src*="googlesyndication.com"],
+  ins[data-anchor-status],
+  amp-ad,
+  amp-sticky-ad,
+  #tads,
+  #tadsb,
+  #bottomads,
+  ytd-ad-slot-renderer,
+  ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer),
+  ytd-promoted-sparkles-web-renderer,
+  ytd-display-ad-renderer,
+  #masthead-ad,
+  #player-ads,
+  .trc_spotlight_item.syndicatedItem,
+  .ob-dynamic-rec-container.ob-p,
+  iframe[src*="amazon-adsystem.com"],
+  iframe[src*="adnxs.com"],
+  iframe[src*="criteo."],
+  iframe[src*="media.net"],
+  [data-type="_mgwidget"],
+  [id^="rc-widget-"],
+  .colombiaonesuccess,
+  #carbonads,
+  [data-ea-publisher],
+  .adthrive-ad,
+  .mv-ad-box,
+  .ezoic-ad,
+  .teads-inread
+):not(
+  ins[data-vignette-loaded],
+  ins[data-vignette-loaded] *,
+  ins[id^="gpt_unit_"]:not([data-anchor-status]),
+  ins[id^="gpt_unit_"]:not([data-anchor-status]) *
+),
+html[data-boyle-ads] [data-boyle-ad] {
+  display: none !important;
+}

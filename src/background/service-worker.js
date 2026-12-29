@@ -4,9 +4,10 @@
  * The extension's MV3 background service worker. Owns:
  *  - the SINGLE chrome.runtime.onMessage listener (filters on
  *    env.target === 'background', routes by env.type, and returns `true`
- *    ONLY for REQUEST_STATE per shared_contracts §2/§3),
- *  - chrome.action.onClicked (send ACTIVATE to the active tab; if the
- *    content script hasn't loaded, inject the loader and retry once),
+ *    ONLY for the messages that get a reply),
+ *  - starting to read from the toolbar menu (src/popup) or the keyboard
+ *    shortcut (send ACTIVATE to the tab; if the content script hasn't
+ *    loaded, inject the loader and retry),
  *  - chrome.tabs.onRemoved / onUpdated (end sessions on navigation),
  *  - chrome.runtime.onSuspend (flush progress before the worker is killed).
  *
@@ -21,6 +22,8 @@ import * as session from './session.js';
 import * as persistence from './persistence.js';
 import * as offscreenManager from './offscreen-manager.js';
 import { clearSavedAudio } from './audio-store.js';
+import { startAdsMenu } from './ads-menu.js';
+import { isReadable } from '../shared/sites.js';
 
 const log = createLogger('background:sw');
 
@@ -43,6 +46,8 @@ function delay(ms) {
 // synchronously afterwards.
 persistence.loadSettingsCache();
 
+startAdsMenu();
+
 // ---------------------------------------------------------------------------
 // The single chrome.runtime.onMessage listener
 // ---------------------------------------------------------------------------
@@ -51,18 +56,20 @@ persistence.loadSettingsCache();
  * @param {object} env - message envelope, see shared_contracts §2
  * @param {chrome.runtime.MessageSender} sender
  * @param {Function} sendResponse
- * @returns {boolean|undefined} true ONLY for REQUEST_STATE, to keep the
- *   sendResponse channel open for its async(ish) reply.
+ * @returns {boolean|undefined} true ONLY for REQUEST_STATE and
+ *   TOGGLE_READING, to keep the sendResponse channel open for the reply.
  */
 function handleMessage(env, sender, sendResponse) {
   if (!isForTarget(env, TARGET.BACKGROUND)) return undefined;
 
-  const tabId = sender?.tab?.id ?? null;
+  // The toolbar menu names the tab it is about. A page speaks for its own tab.
+  const tabId = env.payload?.tabId ?? sender?.tab?.id ?? null;
   if (env.type !== MSG.PLAYBACK_TICK) log.debug('msg', env.type, 'tab', tabId);
 
   switch (env.type) {
     // --- content -> background ---
     case MSG.CONTENT_READY:
+      session.handlePageLoaded(tabId);
       persistence.handleContentReady(env.payload, tabId);
       return undefined;
 
@@ -123,6 +130,11 @@ function handleMessage(env, sender, sendResponse) {
       return undefined;
     }
 
+    // --- popup -> background ---
+    case MSG.TOGGLE_READING:
+      toggleReading(tabId).then((ok) => sendResponse({ ok }));
+      return true;
+
     // --- offscreen -> background ---
     case MSG.OFFSCREEN_READY:
       offscreenManager.notifyOffscreenReady();
@@ -161,7 +173,7 @@ function handleMessage(env, sender, sendResponse) {
 chrome.runtime.onMessage.addListener(handleMessage);
 
 // ---------------------------------------------------------------------------
-// Toolbar icon click -> ACTIVATE (with injection-and-retry fallback)
+// Start reading -> ACTIVATE (with injection-and-retry fallback)
 // ---------------------------------------------------------------------------
 
 /**
@@ -183,16 +195,19 @@ chrome.runtime.onMessage.addListener(handleMessage);
  * listener shows up moments later. Retrying a few times with a short delay
  * gives that import the room it needs instead of giving up on the first miss.
  * @param {number} tabId
+ * @param {{autoPlay?: boolean}} [options] - autoPlay: start the audio as soon
+ *   as the text is ready, instead of waiting for Play in the player
+ * @returns {Promise<boolean>} false if Boyle cannot run on this page
  */
-async function activateTab(tabId) {
-  const sessionId = session.prepareNewSession(tabId);
+async function activateTab(tabId, { autoPlay = false } = {}) {
+  const sessionId = session.prepareNewSession(tabId, { autoPlay });
   const envelope = makeEnvelope(MSG.ACTIVATE, TARGET.CONTENT, sessionId, { reason: 'toolbar' });
 
-  log.info('toolbar click: activating tab', tabId, sessionId);
+  log.info('activating tab', tabId, sessionId);
   try {
     await chrome.tabs.sendMessage(tabId, envelope);
     log.info('ACTIVATE delivered to content script');
-    return;
+    return true;
   } catch (err) {
     log.debug('content script not reachable, injecting loader and retrying', err?.message);
   }
@@ -205,14 +220,14 @@ async function activateTab(tabId) {
   } catch (injectErr) {
     log.error('failed to inject loader', injectErr);
     session.abortPendingSession(sessionId);
-    return;
+    return false;
   }
 
   let lastErr = null;
   for (let attempt = 1; attempt <= POST_INJECT_RETRY_ATTEMPTS; attempt++) {
     try {
       await chrome.tabs.sendMessage(tabId, envelope);
-      return;
+      return true;
     } catch (retryErr) {
       lastErr = retryErr;
       if (attempt < POST_INJECT_RETRY_ATTEMPTS) await delay(POST_INJECT_RETRY_DELAY_MS);
@@ -221,11 +236,43 @@ async function activateTab(tabId) {
 
   log.error('failed to activate tab after injecting loader', lastErr);
   session.abortPendingSession(sessionId);
+  return false;
 }
 
-chrome.action.onClicked.addListener((tab) => {
-  if (!tab?.id) return;
-  activateTab(tab.id).catch((err) => log.error('activateTab threw', err));
+const EXTRACT_PATIENCE_MS = 8000;
+let lastStartAt = 0;
+
+/**
+ * Play or pause the reading in a tab. Starts it if the tab has none.
+ * @param {number|null} tabId
+ * @returns {Promise<boolean>} false if Boyle cannot read this page
+ */
+async function toggleReading(tabId) {
+  try {
+    // Check first: starting here ends a reading in any other tab, and a
+    // Chrome page can never start one.
+    const tab = await chrome.tabs.get(tabId);
+    if (!isReadable(tab.url)) return false;
+    const { status, exhausted, totalSentences } = await session.getPlaybackStateFor(tabId);
+    // While Boyle looks for the text, a second press changes nothing: the
+    // audio starts by itself. After a while, the page must be stuck: retry.
+    const stuck = status === 'extracting' && Date.now() - lastStartAt > EXTRACT_PATIENCE_MS;
+    // No text the last time: the page can have loaded some since.
+    const empty = status !== 'extracting' && exhausted && totalSentences === 0;
+    if (stuck || empty || ['idle', 'stopped', 'error'].includes(status)) {
+      lastStartAt = Date.now();
+      return await activateTab(tabId, { autoPlay: true });
+    }
+    if (status !== 'extracting') await session.handleControlToggle(null, tabId);
+    return true;
+  } catch (err) {
+    log.error('toggleReading failed', err);
+    return false;
+  }
+}
+
+chrome.commands?.onCommand.addListener((command, tab) => {
+  if (command === 'toggle-reading') toggleReading(tab?.id ?? null);
 });
 
 // ---------------------------------------------------------------------------

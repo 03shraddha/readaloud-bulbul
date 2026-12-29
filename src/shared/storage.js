@@ -48,6 +48,8 @@ function defaultSettings() {
     highlightPalette: 'purple',
     skipPromoted: true,
     announceRetweets: true,
+    hideAds: true,
+    adsAllowedSites: [],
     highlightStyle: 'gradient',
     widgetPosition: { x: null, y: null },
     volume: 1.0,
@@ -67,7 +69,9 @@ export async function getSettings() {
   if (!record || record.schemaVersion !== SETTINGS_SCHEMA_VERSION) {
     return defaults;
   }
-  return { ...defaults, ...record };
+  const settings = { ...defaults, ...record };
+  if (!Array.isArray(settings.adsAllowedSites)) settings.adsAllowedSites = [];
+  return settings;
 }
 
 /**
@@ -75,12 +79,21 @@ export async function getSettings() {
  * @param {Partial<import('./types.js').Settings>} patch
  * @returns {Promise<import('./types.js').Settings>}
  */
-export async function patchSettings(patch) {
-  const current = await getSettings();
-  const next = { ...current, ...patch, schemaVersion: SETTINGS_SCHEMA_VERSION };
-  await chrome.storage.local.set({ [SETTINGS_KEY]: next });
-  return next;
+export function patchSettings(patch) {
+  // One at a time: two patches that both start from the same old record would
+  // lose the first change.
+  const write = lastPatch.then(async () => {
+    const current = await getSettings();
+    const next = { ...current, ...patch, schemaVersion: SETTINGS_SCHEMA_VERSION };
+    await chrome.storage.local.set({ [SETTINGS_KEY]: next });
+    return next;
+  });
+  lastPatch = write.catch(() => {});
+  return write;
 }
+
+/** @type {Promise<unknown>} */
+let lastPatch = Promise.resolve();
 
 /**
  * Read a progress record for a content key.

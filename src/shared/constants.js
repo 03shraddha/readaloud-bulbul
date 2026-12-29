@@ -155,5 +155,3 @@ export const OFFSCREEN_URL = 'src/offscreen/offscreen.html';
 // --- Widget / highlight UI ---
 export const SHADOW_ROOT_ID = 'boyle-root';
 export const WIDGET_Z_INDEX = 2147483000;
-export const GRADIENT_FROM = '#2F6BFF';
-export const GRADIENT_TO = '#FF8A34';

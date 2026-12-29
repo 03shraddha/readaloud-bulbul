@@ -41,6 +41,9 @@ const STALL_TIMEOUT_MS = 15000;
  * running (they finish into the audio cache, ready for a skip back). */
 const KEEP_BEHIND = 2;
 
+/** One more than can run at once, so one bad moment is not enough. */
+const MAX_FAILS_IN_A_ROW = TTS_CONCURRENCY + 1;
+
 export class PrefetchQueue {
   /**
    * @param {import('./session.js').Session} session
@@ -75,6 +78,8 @@ export class PrefetchQueue {
     /** True after a request could not reach the backend at all. fill()
      * stays idle until the next Play (see resumeAfterBackendDown()). */
     this.backendDown = false;
+    /** @type {number[]} sentences that failed since the last one that worked */
+    this.failStreak = [];
   }
 
   /** @returns {number} sentences dispatched-or-in-flight ahead of the playhead */
@@ -98,6 +103,7 @@ export class PrefetchQueue {
     this.clearSkipToastTimer();
     this.skippedSentenceCount = 0;
     this.backendDown = false;
+    this.failStreak = [];
     this.stopped = false;
   }
 
@@ -406,6 +412,7 @@ export class PrefetchQueue {
       });
 
       release();
+      this.failStreak = [];
       log.debug('audio received', idx, 'after ms', Date.now() - startedAt, 'superseded', superseded());
       if (superseded()) return; // dropped by a reset in the meantime
 
@@ -473,6 +480,15 @@ export class PrefetchQueue {
         return;
       }
 
+      // Several failures in a row are not the fault of the sentences: the
+      // server refuses everything (a wrong key, no credits). Skipping would
+      // run through the whole page in a second and close the player.
+      this.failStreak.push(idx);
+      if (err?.code === 'UPSTREAM_AUTH' || this.failStreak.length >= MAX_FAILS_IN_A_ROW) {
+        this.stopAtFailure(err);
+        return;
+      }
+
       log.warn(`synth failed for sentence ${sentence.id} (index ${idx}), skipping`, err?.message);
 
       // Throttle "skipped sentence" toasts to prevent pileup when multiple
@@ -502,6 +518,32 @@ export class PrefetchQueue {
         this.fill();
       }
     }
+  }
+
+  /**
+   * Go back to the first sentence of the failed run and wait there for Play.
+   * @param {Error} err
+   */
+  stopAtFailure(err) {
+    const first = Math.min(...this.failStreak);
+    log.warn('server refuses every sentence; pausing at', first, err?.message);
+    for (const idx of this.failStreak) this.deadIndices.delete(idx);
+    this.failStreak = [];
+    this.clearSkipToastTimer();
+    this.skippedSentenceCount = 0;
+    this.abortAll(first);
+    this.nextToFetch = first;
+    this.backendDown = true;
+    if (this.expectedOffscreenCursor > first) {
+      // Offscreen was already told to skip these sentences. Take that back.
+      this.expectedOffscreenCursor = first;
+      this.session.cursor = first;
+      offscreenManager.sendToOffscreen(
+        makeEnvelope(MSG.AUDIO_FLUSH, TARGET.OFFSCREEN, this.session.sessionId, { fromIndex: first })
+      );
+    }
+    const reason = String(err?.message || 'unknown error').replace(/\.$/, '');
+    this.session.handleBackendUnreachable(`The voice server could not make the audio: ${reason}. Press Play to try again.`);
   }
 
   /**

@@ -1,62 +1,16 @@
 /**
  * src/content/ui/widget-styles.js
  *
- * CSS injected into the widget's own Shadow DOM root (#boyle-root, see
- * SHADOW_ROOT_ID). Fully self-contained visual identity: one purple
- * accent for the play button and active controls, no external fonts/assets, respects prefers-color-scheme and
- * prefers-reduced-motion. No Sarvam name/logo/wordmark/monogram anywhere.
- *
- * Also exports `getResumeBannerStyles()` for the small standalone
- * "Resume reading?" banner (its own Shadow DOM root, separate from the full
- * player widget — see widget.js `createResumeBanner`). It shares the same
- * color palette / `:host` variables so the two feel like one visual system
- * even though they never mount at the same time in the same tree.
+ * CSS for the player and for the small "Resume reading?" banner. Each has its
+ * own shadow root. Colours, shadows and fonts come from src/shared/theme.js.
+ * No Sarvam name, logo, wordmark or monogram anywhere.
  */
 
 import { WIDGET_Z_INDEX } from '../../shared/constants.js';
+import { THEME_VARS } from '../../shared/theme.js';
 
-const HOST_VARIABLES_CSS = `
-  color-scheme: light dark;
-  --boyle-accent: #4b2fa8;
-  --boyle-accent-hover: #3f2792;
-  --boyle-on-accent: #ffffff;
-  --boyle-accent-soft: #efeafb;
-  --boyle-accent-soft-hover: #e5def8;
-  --boyle-track: #e3ddf3;
-  --boyle-grad-from: #4b2fa8;
-  --boyle-grad-to: #6a48d8;
-  --boyle-bg: #ffffff;
-  --boyle-bg-elevated: #f6f4fb;
-  --boyle-text: #1f1b2e;
-  --boyle-text-muted: #6b6880;
-  --boyle-border: rgba(31, 27, 46, 0.1);
-  --boyle-shadow: 0 12px 36px rgba(31, 27, 46, 0.16), 0 1px 2px rgba(31, 27, 46, 0.08);
-  --boyle-danger: #d1483f;
-  --boyle-warn: #b5730a;
-  --boyle-info: #4b2fa8;
-  --boyle-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-`;
-
-const HOST_VARIABLES_DARK_CSS = `
-  --boyle-accent: #b9a6ff;
-  --boyle-accent-hover: #c8b9ff;
-  --boyle-on-accent: #1d1733;
-  --boyle-accent-soft: rgba(185, 166, 255, 0.14);
-  --boyle-accent-soft-hover: rgba(185, 166, 255, 0.22);
-  --boyle-track: rgba(185, 166, 255, 0.2);
-  --boyle-grad-from: #6a48d8;
-  --boyle-grad-to: #8c6cf0;
-  --boyle-bg: #1d1b26;
-  --boyle-bg-elevated: #282533;
-  --boyle-text: #f1eff8;
-  --boyle-text-muted: #a8a4ba;
-  --boyle-border: rgba(255, 255, 255, 0.12);
-  --boyle-shadow: 0 12px 36px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
-  --boyle-info: #b9a6ff;
-`;
-
-export function getWidgetStyles() {
-  return `
+/** The host element, the card and the round keys: same in both roots. */
+const BASE_CSS = `
 :host {
   all: initial;
   position: fixed;
@@ -66,12 +20,8 @@ export function getWidgetStyles() {
   right: 20px;
   bottom: 20px;
   display: block;
-${HOST_VARIABLES_CSS}}
-
-@media (prefers-color-scheme: dark) {
-  :host {
-${HOST_VARIABLES_DARK_CSS}  }
-}
+  color-scheme: light;
+${THEME_VARS}}
 
 * {
   box-sizing: border-box;
@@ -81,18 +31,18 @@ ${HOST_VARIABLES_DARK_CSS}  }
   display: none !important;
 }
 
-.boyle-widget {
+.boyle-card {
   position: relative;
-  width: 320px;
   max-width: calc(100vw - 24px);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 13px;
-  line-height: 1.4;
+  border-radius: 28px;
+  background: var(--boyle-panel);
+  /* The page behind can have any colour, so only a dark shadow falls on it. */
+  box-shadow:
+    inset 1px 1px 1px #ffffff,
+    0 18px 44px rgba(40, 50, 70, 0.28),
+    0 2px 6px rgba(40, 50, 70, 0.16);
   color: var(--boyle-text);
-  background: var(--boyle-bg);
-  border: 1px solid var(--boyle-border);
-  border-radius: 18px;
-  box-shadow: var(--boyle-shadow);
+  font: 13px/1.4 var(--boyle-sans);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -109,12 +59,50 @@ button:disabled {
   opacity: 0.4;
 }
 
-button:focus-visible,
-select:focus-visible,
-.boyle-slider:focus-visible,
+:focus-visible,
 .boyle-setting-row input:focus-visible + .boyle-switch {
-  outline: 2px solid var(--boyle-accent);
+  outline: 2px solid var(--boyle-accent-ink);
   outline-offset: 2px;
+}
+
+.boyle-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--boyle-key);
+  box-shadow: var(--boyle-raised-sm);
+  transition: box-shadow 140ms ease, color 140ms ease, transform 140ms var(--boyle-ease-out);
+}
+
+.boyle-key:active:not(:disabled),
+.boyle-key.is-active {
+  box-shadow: var(--boyle-pressed);
+}
+
+.boyle-key:active:not(:disabled) {
+  transform: scale(0.96);
+}
+`;
+
+const REDUCED_MOTION_CSS = `
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after {
+    transition-duration: 0ms !important;
+  }
+  .boyle-toast {
+    animation: none;
+  }
+  .boyle-play-btn.is-loading::after {
+    animation-duration: 1400ms;
+  }
+}
+`;
+
+export function getWidgetStyles() {
+  return `${BASE_CSS}
+.boyle-widget {
+  width: 320px;
 }
 
 /* ---- Header (also the drag handle) ---- */
@@ -122,8 +110,8 @@ select:focus-visible,
 .boyle-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 10px 10px 16px;
+  gap: 12px;
+  padding: 18px 18px 6px 22px;
   cursor: grab;
   touch-action: none;
 }
@@ -132,40 +120,27 @@ select:focus-visible,
   cursor: grabbing;
 }
 
-.boyle-mark {
-  display: inline-flex;
-  color: var(--boyle-accent);
-}
-
-.boyle-mark svg {
-  width: 18px;
-  height: 18px;
-}
-
 .boyle-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  white-space: nowrap;
   overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.boyle-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.boyle-close-btn {
+  flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
-  color: var(--boyle-text-muted);
-  transition: background-color 120ms ease, color 120ms ease, transform 140ms var(--boyle-ease-out);
+  border-radius: 50%;
+  color: var(--boyle-muted);
 }
 
-.boyle-icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
+.boyle-close-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* ---- Settings part: opens above the controls ---- */
@@ -183,24 +158,32 @@ select:focus-visible,
 .boyle-settings-inner {
   min-height: 0;
   overflow: hidden;
-  padding: 0 16px;
+  padding: 0 22px;
   opacity: 0;
   transition: opacity 160ms ease;
 }
 
 .boyle-settings[data-open="true"] .boyle-settings-inner {
-  opacity: 1;
+  max-height: max(120px, calc(100vh - 300px));
   overflow-y: auto;
-  max-height: calc(100vh - 230px);
+  padding-top: 6px;
   padding-bottom: 14px;
-  border-bottom: 1px solid var(--boyle-border);
+  opacity: 1;
+  scrollbar-width: thin;
 }
 
-.boyle-field-label {
-  display: block;
-  margin: 2px 0 6px;
-  font-size: 13px;
-  font-weight: 500;
+.boyle-field-label,
+.boyle-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  color: var(--boyle-muted);
+  font-size: 12px;
+}
+
+.boyle-section-head {
+  margin-top: 12px;
 }
 
 .boyle-select-wrap {
@@ -212,33 +195,32 @@ select {
   box-sizing: border-box;
   display: block;
   width: 100%;
-  height: 36px;
-  padding: 0 34px 0 12px;
-  border-radius: 10px;
-  background: var(--boyle-bg-elevated);
-  border: 1px solid var(--boyle-border);
-  color: var(--boyle-text);
-  font: inherit;
-  font-weight: 500;
-  line-height: 34px;
-  cursor: pointer;
-  white-space: nowrap;
+  height: 40px;
+  padding: 0 36px 0 14px;
   overflow: hidden;
+  border-radius: 14px;
+  background: var(--boyle-surface);
+  box-shadow: var(--boyle-pressed);
+  color: var(--boyle-text);
+  font-weight: 500;
+  line-height: 40px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .boyle-select-chevron {
   position: absolute;
-  right: 10px;
   top: 50%;
+  right: 12px;
   display: inline-flex;
+  color: var(--boyle-muted);
   transform: translateY(-50%);
-  color: var(--boyle-text-muted);
   pointer-events: none;
 }
 
 .boyle-toggles {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .boyle-setting-row {
@@ -247,7 +229,7 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 32px;
+  min-height: 38px;
   cursor: pointer;
 }
 
@@ -258,172 +240,198 @@ select {
 
 .boyle-setting-row input {
   position: absolute;
-  opacity: 0;
   width: 1px;
   height: 1px;
   margin: 0;
+  opacity: 0;
   pointer-events: none;
 }
 
 .boyle-switch {
   position: relative;
-  flex: 0 0 auto;
-  width: 34px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--boyle-track);
+  flex: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--boyle-surface);
+  box-shadow: var(--boyle-pressed);
   transition: background-color 160ms ease;
 }
 
 .boyle-switch::after {
-  content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 160ms var(--boyle-ease-out);
+  background: var(--boyle-key);
+  box-shadow: 1px 2px 4px rgba(90, 100, 120, 0.45);
+  content: "";
+  transition: transform 180ms var(--boyle-ease-out);
 }
 
 .boyle-setting-row input:checked + .boyle-switch {
   background: var(--boyle-accent);
+  box-shadow: inset 2px 2px 5px rgba(160, 50, 10, 0.4);
 }
 
 .boyle-setting-row input:checked + .boyle-switch::after {
-  transform: translateX(14px);
-}
-
-.boyle-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 10px 0 8px;
-  font-weight: 600;
+  transform: translateX(18px);
 }
 
 .boyle-link-btn {
   padding: 2px 4px;
   border-radius: 6px;
-  color: var(--boyle-accent);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: var(--boyle-accent-ink);
+  font-weight: 500;
 }
 
 .boyle-swatches {
   display: flex;
   justify-content: space-between;
-  padding: 2px;
+  padding: 7px;
+  border-radius: 20px;
+  background: var(--boyle-surface);
+  box-shadow: var(--boyle-pressed);
 }
 
 .boyle-swatch {
-  width: 30px;
-  height: 30px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 14px;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.boyle-swatch::after {
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--boyle-swatch-light) 50%, var(--boyle-swatch-strong) 50%);
-  box-shadow: 0 0 0 2px var(--boyle-bg), 0 0 0 3px transparent;
-  transition: box-shadow 140ms ease, transform 140ms var(--boyle-ease-out);
+  content: "";
 }
 
 .boyle-swatch[aria-checked="true"] {
-  box-shadow: 0 0 0 2px var(--boyle-bg), 0 0 0 4px var(--boyle-accent);
-}
-
-.boyle-swatch:active {
-  transform: scale(0.92);
+  background: var(--boyle-key);
+  box-shadow: var(--boyle-raised-sm);
 }
 
 .boyle-chips {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 10px;
+  display: flex;
+  gap: 18px;
+  margin: 12px 2px 0;
+  color: var(--boyle-muted);
+  font-size: 12px;
 }
 
 .boyle-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: var(--boyle-bg-elevated);
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
+  gap: 7px;
 }
 
 .boyle-chip i {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--boyle-border);
 }
 
 .boyle-wide-btn {
-  display: block;
+  display: flex;
   width: 100%;
-  height: 36px;
-  margin-top: 12px;
-  border-radius: 10px;
-  background: var(--boyle-accent-soft);
-  color: var(--boyle-accent);
-  font-weight: 600;
-  line-height: 36px;
-  text-align: center;
-  transition: background-color 120ms ease, transform 140ms var(--boyle-ease-out);
-}
-
-.boyle-wide-btn:active:not(:disabled) {
-  transform: scale(0.98);
+  height: 40px;
+  margin-top: 16px;
+  border-radius: 14px;
+  font-weight: 500;
 }
 
 .boyle-hint {
-  margin: 8px 0 0;
-  color: var(--boyle-text-muted);
+  margin: 12px 0 0;
+  color: var(--boyle-muted);
   font-size: 12px;
 }
 
-/* ---- Body: progress and transport ---- */
+/* ---- Body: how far, how long, transport ---- */
 
 .boyle-body {
-  padding: 4px 16px 14px;
+  padding: 0 22px 22px;
 }
 
-.boyle-settings[data-open="true"] + .boyle-body {
-  padding-top: 12px;
+.boyle-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 68px;
+}
+
+.boyle-percent {
+  flex: none;
+  margin-left: -3px;
+  font-size: 60px;
+  font-weight: 250;
+  letter-spacing: -0.055em;
+  line-height: 1.1;
+}
+
+.boyle-percent small {
+  margin-left: 0.12em;
+  color: var(--boyle-muted);
+  font-size: 0.4em;
+  letter-spacing: 0;
+}
+
+.boyle-percent.is-text {
+  margin-left: 0;
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+
+.boyle-hero-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: right;
+}
+
+.boyle-time-left {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.boyle-status {
+  color: var(--boyle-muted);
+  font-size: 12px;
 }
 
 .boyle-unit-label {
   margin-bottom: 6px;
-  color: var(--boyle-text-muted);
-  font-size: 12px;
-  white-space: nowrap;
   overflow: hidden;
+  color: var(--boyle-muted);
+  font-size: 12px;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .boyle-preview {
   max-height: 4.2em;
   margin-bottom: 8px;
   overflow: hidden;
-  color: var(--boyle-text);
   font-size: 12.5px;
 }
 
 .boyle-slider {
-  -webkit-appearance: none;
-  appearance: none;
+  --boyle-fill: 0%;
   display: block;
   width: 100%;
-  height: 16px;
-  margin: 0;
+  height: 24px;
+  margin: 4px 0 0;
+  border-radius: 12px;
   background: transparent;
+  appearance: none;
   cursor: pointer;
-  --boyle-fill: 0%;
 }
 
 .boyle-slider:disabled {
@@ -432,110 +440,75 @@ select {
 }
 
 .boyle-slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--boyle-accent) var(--boyle-fill),
-    var(--boyle-track) var(--boyle-fill)
-  );
+  height: 12px;
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--boyle-accent), var(--boyle-accent)) 4px center / calc((100% - 8px) * var(--boyle-fill-n, 0)) 4px no-repeat,
+    var(--boyle-surface);
+  box-shadow: var(--boyle-pressed);
 }
 
 .boyle-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 22px;
+  height: 22px;
   margin-top: -5px;
+  border: 7px solid #f3f5f8;
   border-radius: 50%;
   background: var(--boyle-accent);
-  box-shadow: 0 0 0 2px var(--boyle-bg);
-  transition: transform 140ms var(--boyle-ease-out);
-}
-
-.boyle-slider:active::-webkit-slider-thumb {
-  transform: scale(1.15);
-}
-
-.boyle-slider::-moz-range-track {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--boyle-track);
-}
-
-.boyle-slider::-moz-range-progress {
-  height: 4px;
-  border-radius: 999px;
-  background: var(--boyle-accent);
-}
-
-.boyle-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--boyle-accent);
-}
-
-.boyle-progress-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 4px;
-  min-height: 17px;
-  color: var(--boyle-text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  box-shadow: 1px 3px 7px rgba(90, 100, 120, 0.5);
+  appearance: none;
 }
 
 .boyle-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 10px;
+  margin-top: 16px;
 }
 
 .boyle-transport {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
 .boyle-rate-btn,
 .boyle-settings-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 36px;
-  border-radius: 12px;
-  background: var(--boyle-accent-soft);
-  color: var(--boyle-accent);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  transition: background-color 120ms ease, color 120ms ease, transform 140ms var(--boyle-ease-out);
+  width: 50px;
+  height: 38px;
+  border-radius: 19px;
 }
 
-.boyle-rate-btn:active,
-.boyle-settings-btn:active {
-  transform: scale(0.96);
+.boyle-rate-btn {
+  font-family: var(--boyle-mono);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.boyle-settings-btn,
+.boyle-skip-btn {
+  color: var(--boyle-muted);
 }
 
 .boyle-settings-btn.is-active {
-  background: var(--boyle-accent);
-  color: var(--boyle-on-accent);
-}
-
-.boyle-settings-btn svg {
-  width: 18px;
-  height: 18px;
+  color: var(--boyle-accent-ink);
 }
 
 .boyle-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 36px;
   height: 36px;
-  color: var(--boyle-text);
+  border-radius: 50%;
+  transition: color 120ms ease, transform 140ms var(--boyle-ease-out);
 }
 
+.boyle-skip-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.boyle-settings-btn svg,
 .boyle-skip-btn svg {
   width: 18px;
   height: 18px;
@@ -543,34 +516,26 @@ select {
 
 .boyle-play-btn {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
-  background: var(--boyle-accent);
-  color: var(--boyle-on-accent);
-  transition: background-color 120ms ease, transform 140ms var(--boyle-ease-out);
+  box-shadow: var(--boyle-raised);
+  color: var(--boyle-accent);
 }
 
 .boyle-play-btn svg {
-  width: 20px;
-  height: 20px;
-}
-
-.boyle-play-btn:active:not(:disabled) {
-  transform: scale(0.95);
+  width: 24px;
+  height: 24px;
 }
 
 /* Audio is on its way: a ring turns around the button. */
 .boyle-play-btn.is-loading::after {
-  content: "";
   position: absolute;
-  inset: -4px;
-  border-radius: 50%;
+  inset: 3px;
   border: 2px solid transparent;
   border-top-color: var(--boyle-accent);
+  border-radius: 50%;
+  content: "";
   animation: boyle-spin 700ms linear infinite;
 }
 
@@ -581,20 +546,10 @@ select {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .boyle-icon-btn:hover:not(:disabled) {
-    background: var(--boyle-accent-soft);
+  .boyle-close-btn:hover,
+  .boyle-skip-btn:hover:not(:disabled),
+  .boyle-settings-btn:hover:not(.is-active) {
     color: var(--boyle-text);
-  }
-  .boyle-rate-btn:hover,
-  .boyle-settings-btn:hover:not(.is-active),
-  .boyle-wide-btn:hover:not(:disabled) {
-    background: var(--boyle-accent-soft-hover);
-  }
-  .boyle-play-btn:hover:not(:disabled) {
-    background: var(--boyle-accent-hover);
-  }
-  .boyle-swatch:hover {
-    transform: scale(1.06);
   }
 }
 
@@ -602,12 +557,12 @@ select {
 
 .boyle-toasts {
   position: absolute;
-  left: 0;
   right: 0;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 10px);
+  left: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   pointer-events: none;
 }
 
@@ -615,27 +570,23 @@ select {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 9px 12px;
-  border-radius: 12px;
-  background: var(--boyle-bg);
-  border: 1px solid var(--boyle-border);
-  box-shadow: var(--boyle-shadow);
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--boyle-panel);
+  box-shadow: inset 1px 1px 1px #ffffff, 0 8px 22px rgba(40, 50, 70, 0.24);
   font-size: 12.5px;
   animation: boyle-toast-in 200ms var(--boyle-ease-out);
 }
 
 .boyle-toast-icon {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: none;
   margin-top: 1px;
-}
-
-.boyle-toast--info .boyle-toast-icon {
-  color: var(--boyle-info);
+  color: var(--boyle-muted);
 }
 
 .boyle-toast--warn .boyle-toast-icon {
-  color: var(--boyle-warn);
+  color: var(--boyle-accent-ink);
 }
 
 .boyle-toast--error .boyle-toast-icon {
@@ -648,147 +599,67 @@ select {
     transform: translateY(6px);
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .boyle-widget *,
-  .boyle-widget *::after {
-    transition-duration: 0ms !important;
-  }
-  .boyle-toast {
-    animation: none;
-  }
-  .boyle-play-btn.is-loading::after {
-    animation-duration: 1400ms;
-  }
-}
-`;
+${REDUCED_MOTION_CSS}`;
 }
 
 /**
- * Styles for the small standalone "Resume reading?" banner (its own Shadow
- * DOM root — see widget.js `createResumeBanner`). Deliberately NOT the
- * `.boyle-widget` card: smaller, no header/drag-handle/controls, so it
- * reads as a lightweight prompt rather than the full player.
+ * The "Resume reading?" banner: smaller than the player, with no drag handle
+ * and no transport, so it reads as a light prompt.
  */
 export function getResumeBannerStyles() {
-  return `
-:host {
-  all: initial;
-  position: fixed;
-  z-index: ${WIDGET_Z_INDEX};
-  top: auto;
-  left: auto;
-  right: 20px;
-  bottom: 20px;
-  display: block;
-${HOST_VARIABLES_CSS}}
-
-@media (prefers-color-scheme: dark) {
-  :host {
-${HOST_VARIABLES_DARK_CSS}  }
-}
-
-* {
-  box-sizing: border-box;
-}
-
+  return `${BASE_CSS}
 .boyle-resume-banner {
-  position: relative;
-  width: 260px;
-  max-width: calc(100vw - 24px);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--boyle-text);
-  background: var(--boyle-bg);
-  border: 1px solid var(--boyle-border);
-  border-radius: 12px;
-  box-shadow: var(--boyle-shadow);
-  padding: 12px 14px;
-  pointer-events: auto;
-  user-select: none;
+  width: 280px;
+  padding: 18px 20px 20px;
 }
 
 .boyle-resume-banner-close {
-  all: unset;
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 12px;
+  right: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  color: var(--boyle-text-muted);
-  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--boyle-muted);
 }
 
 .boyle-resume-banner-close:hover {
-  background: var(--boyle-border);
   color: var(--boyle-text);
 }
 
-.boyle-resume-banner-close:focus-visible {
-  outline: 2px solid var(--boyle-grad-from);
-  outline-offset: 1px;
-}
-
 .boyle-resume-banner-title {
-  font-weight: 600;
-  font-size: 12.5px;
-  padding-right: 20px;
-  margin-bottom: 4px;
+  padding-right: 28px;
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .boyle-resume-banner-preview {
-  color: var(--boyle-text-muted);
-  font-size: 12px;
-  margin-bottom: 10px;
-  max-height: 3.6em;
+  max-height: 4.2em;
+  margin: 4px 0 16px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--boyle-muted);
+  font-size: 12px;
 }
 
 .boyle-resume-banner-actions {
   display: flex;
-  gap: 8px;
+  gap: 12px;
 }
 
 .boyle-btn {
-  all: unset;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 8px;
-  text-align: center;
-  flex: 1 1 auto;
+  flex: 1;
+  height: 38px;
+  border-radius: 19px;
+  font-weight: 500;
 }
 
 .boyle-btn--primary {
-  color: #fff;
-  background: linear-gradient(135deg, var(--boyle-grad-from), var(--boyle-grad-to));
+  color: var(--boyle-accent-ink);
 }
-
-.boyle-btn--secondary {
-  color: var(--boyle-text);
-  background: transparent;
-  border: 1px solid var(--boyle-border);
-}
-
-.boyle-btn:focus-visible {
-  outline: 2px solid var(--boyle-grad-from);
-  outline-offset: 1px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .boyle-resume-banner * {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-`;
+${REDUCED_MOTION_CSS}`;
 }
 
 export default getWidgetStyles;

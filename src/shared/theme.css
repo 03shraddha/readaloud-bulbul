@@ -1,0 +1,161 @@
+/*
+ * src/shared/theme.css
+ *
+ * The shared look for the toolbar menu and the settings page. The values in
+ * :root must stay the same as THEME_VARS in theme.js, which the player uses.
+ */
+
+@font-face {
+  font-family: 'Boyle Geist';
+  src: url('../../fonts/geist.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: 'Boyle Geist Mono';
+  src: url('../../fonts/geist-mono.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+:root {
+  --boyle-surface: #e3e7ed;
+  --boyle-panel: linear-gradient(145deg, #f3f5f7 0%, #e6e9ef 48%, #dae0ea 100%);
+  --boyle-key: linear-gradient(145deg, #f8f9fb, #e4e8ee);
+  --boyle-text: #282d32;
+  --boyle-muted: #59616d;
+  --boyle-accent: #ff7440;
+  --boyle-accent-ink: #c43e0a;
+  --boyle-danger: #b3261e;
+  --boyle-raised: 5px 5px 12px rgba(150, 162, 184, 0.5), -4px -4px 10px rgba(255, 255, 255, 0.9);
+  --boyle-raised-sm: 2px 3px 6px rgba(150, 162, 184, 0.55), -2px -2px 5px rgba(255, 255, 255, 0.9);
+  --boyle-pressed: inset 3px 3px 7px rgba(150, 162, 184, 0.45), inset -3px -3px 7px rgba(255, 255, 255, 0.85);
+  --boyle-sans: 'Boyle Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --boyle-mono: 'Boyle Geist Mono', ui-monospace, Menlo, Consolas, monospace;
+  --boyle-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  color-scheme: light;
+  background: var(--boyle-surface);
+}
+
+body {
+  margin: 0;
+  color: var(--boyle-text);
+  font: 14px/1.4 var(--boyle-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--boyle-accent-ink);
+  outline-offset: 2px;
+}
+
+/* A raised key: round or wide. */
+.key {
+  background: var(--boyle-key);
+  box-shadow: var(--boyle-raised);
+  transition: box-shadow 140ms ease, transform 140ms var(--boyle-ease-out);
+}
+
+.key:active:not(:disabled) {
+  box-shadow: var(--boyle-pressed);
+  transform: scale(0.97);
+}
+
+.key:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A switch: a pressed-in track with a raised thumb. */
+.switch {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  margin: 0;
+  border-radius: 13px;
+  background: var(--boyle-surface);
+  box-shadow: var(--boyle-pressed);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--boyle-key);
+  box-shadow: 1px 2px 4px rgba(90, 100, 120, 0.45);
+  content: '';
+  transition: transform 180ms var(--boyle-ease-out);
+}
+
+.switch:checked {
+  background: var(--boyle-accent);
+  box-shadow: inset 2px 2px 5px rgba(160, 50, 10, 0.4);
+}
+
+.switch:checked::after {
+  transform: translateX(20px);
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+select,
+input[type='text'],
+input[type='url'] {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background-color: var(--boyle-surface);
+  box-shadow: var(--boyle-pressed);
+  color: var(--boyle-text);
+  font: inherit;
+  font-weight: 500;
+}
+
+select {
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2359616d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

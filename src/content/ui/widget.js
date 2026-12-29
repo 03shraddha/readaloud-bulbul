@@ -44,8 +44,10 @@ import {
   HIGHLIGHT_PALETTES,
   DEFAULT_HIGHLIGHT_PALETTE,
 } from '../../shared/constants.js';
+import { formatTimeLeft } from '../../shared/time-left.js';
 import { getWidgetStyles, getResumeBannerStyles } from './widget-styles.js';
 import { ICONS } from './icons.js';
+import { loadFonts } from './fonts.js';
 
 const DEFAULT_MARGIN_PX = 20;
 const TOAST_TTL_MS = 4200;
@@ -73,20 +75,6 @@ function nearestRateIndex(rate) {
     }
   });
   return bestIdx;
-}
-
-/**
- * @param {number|null} seconds
- * @returns {string} "About 12 min left", for the right side of the progress bar
- */
-export function formatTimeLeft(seconds) {
-  if (seconds == null || !Number.isFinite(seconds)) return '';
-  if (seconds < 45) return 'Less than a minute left';
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  if (minutes < 60) return `About ${minutes} min left`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `About ${hours} h ${rest} min left` : `About ${hours} h left`;
 }
 
 function defaultPlaybackState() {
@@ -155,9 +143,8 @@ function buildMarkup() {
   return `
 <div class="boyle-toasts" data-role="toasts"></div>
 <div class="boyle-header" data-role="header">
-  <span class="boyle-mark">${ICONS.wave}</span>
   <span class="boyle-title" data-role="title">Boyle</span>
-  <button type="button" class="boyle-icon-btn" data-action="stop" title="Stop and close" aria-label="Stop and close">${ICONS.close}</button>
+  <button type="button" class="boyle-key boyle-close-btn" data-action="stop" title="Stop and close" aria-label="Stop and close">${ICONS.close}</button>
 </div>
 <div class="boyle-settings" data-role="settings" data-open="false">
   <div class="boyle-settings-inner" data-role="settings-inner" inert>
@@ -176,28 +163,29 @@ function buildMarkup() {
       <span class="boyle-chip"><i data-role="chip-sentence"></i>Sentence</span>
       <span class="boyle-chip"><i data-role="chip-word"></i>Current word</span>
     </div>
-    <button type="button" class="boyle-wide-btn" data-action="start-over">Start over</button>
+    <button type="button" class="boyle-key boyle-wide-btn" data-action="start-over">Start over</button>
     <p class="boyle-hint">Click a word in the article to play from there.</p>
   </div>
 </div>
 <div class="boyle-body" data-role="body">
+  <div class="boyle-hero">
+    <span class="boyle-percent" data-role="percent"></span>
+    <span class="boyle-hero-side">
+      <span class="boyle-time-left" data-role="time-left"></span>
+      <span class="boyle-status" data-role="status"></span>
+    </span>
+  </div>
   <div class="boyle-unit-label" data-role="unit-label" hidden></div>
   <div class="boyle-preview" data-role="preview" hidden></div>
-  <div class="boyle-progress">
-    <input type="range" class="boyle-slider" min="0" max="1000" step="1" value="0" data-role="slider" aria-label="Position in the text" />
-    <div class="boyle-progress-labels">
-      <span data-role="percent">0%</span>
-      <span data-role="time-left"></span>
-    </div>
-  </div>
+  <input type="range" class="boyle-slider" min="0" max="1000" step="1" value="0" data-role="slider" aria-label="Position in the text" />
   <div class="boyle-controls">
-    <button type="button" class="boyle-rate-btn" data-action="rate" title="Playback speed" aria-label="Playback speed">${formatRate(DEFAULT_RATE)}</button>
+    <button type="button" class="boyle-key boyle-rate-btn" data-action="rate" title="Playback speed" aria-label="Playback speed">${formatRate(DEFAULT_RATE)}</button>
     <span class="boyle-transport">
-      <button type="button" class="boyle-icon-btn boyle-skip-btn" data-action="prev" title="Previous sentence" aria-label="Previous sentence">${ICONS.previous}</button>
-      <button type="button" class="boyle-play-btn" data-action="toggle" title="Play" aria-label="Play">${ICONS.play}</button>
-      <button type="button" class="boyle-icon-btn boyle-skip-btn" data-action="next" title="Next sentence" aria-label="Next sentence">${ICONS.next}</button>
+      <button type="button" class="boyle-skip-btn" data-action="prev" title="Previous sentence" aria-label="Previous sentence">${ICONS.previous}</button>
+      <button type="button" class="boyle-key boyle-play-btn" data-action="toggle" title="Play" aria-label="Play">${ICONS.play}</button>
+      <button type="button" class="boyle-skip-btn" data-action="next" title="Next sentence" aria-label="Next sentence">${ICONS.next}</button>
     </span>
-    <button type="button" class="boyle-settings-btn" data-action="settings" title="Settings" aria-label="Settings" aria-expanded="false">${ICONS.sliders}</button>
+    <button type="button" class="boyle-key boyle-settings-btn" data-action="settings" title="Settings" aria-label="Settings" aria-expanded="false">${ICONS.sliders}</button>
   </div>
 </div>
 `;
@@ -285,7 +273,22 @@ export function createWidget({ onControl } = {}) {
   }
 
   function setSliderFill(value) {
-    refs.slider.style.setProperty('--boyle-fill', `${(Number(value) / 10).toFixed(1)}%`);
+    refs.slider.style.setProperty('--boyle-fill-n', (Number(value) / 1000).toFixed(3));
+  }
+
+  /**
+   * The large number.
+   * @param {number|null} percent
+   * @param {string} [text] - shown when there is no percentage
+   */
+  function showPercent(percent, text = '') {
+    const next = percent == null ? text : `${percent}%`;
+    if (refs.percent.textContent === next) return;
+    refs.percent.classList.toggle('is-text', percent == null);
+    refs.percent.innerHTML = percent == null ? '' : `${percent}<small>%</small>`;
+    if (percent == null) refs.percent.textContent = text;
+    // Under the reader's finger the number must keep up, so it does not fade.
+    if (!scrubbing) refs.percent.animate?.([{ opacity: 0.3 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
   }
 
   function updateProgress() {
@@ -297,14 +300,14 @@ export function createWidget({ onControl } = {}) {
       if (!scrubbing) {
         refs.slider.value = String(value);
         setSliderFill(value);
-        refs.percent.textContent = `${Math.round(value / 10)}%`;
+        showPercent(Math.round(value / 10));
       }
       refs.timeLeft.textContent = formatTimeLeft(state.secondsLeft);
     } else {
       // A feed with no known end (an X timeline): there is no percentage.
       refs.slider.value = '0';
       setSliderFill(0);
-      refs.percent.textContent = state.sessionId ? 'Live feed' : '';
+      showPercent(null, state.kind === 'twitter' ? 'Live feed' : '');
       refs.timeLeft.textContent = '';
     }
   }
@@ -331,6 +334,8 @@ export function createWidget({ onControl } = {}) {
     refs.playBtn.setAttribute('aria-label', refs.playBtn.title);
     refs.playBtn.classList.toggle('is-loading', isBusy);
     refs.playBtn.disabled = state.status === 'idle' && !state.sessionId;
+
+    refs.status.textContent = isPlaying ? 'Playing' : isBusy || state.status === 'idle' ? 'Loading' : 'Paused';
 
     refs.prevBtn.disabled = !hasSession || state.index <= 0;
     refs.nextBtn.disabled = !hasSession;
@@ -541,7 +546,7 @@ export function createWidget({ onControl } = {}) {
     refs.slider.addEventListener('input', () => {
       scrubbing = true;
       setSliderFill(refs.slider.value);
-      refs.percent.textContent = `${Math.round(Number(refs.slider.value) / 10)}%`;
+      showPercent(Math.round(Number(refs.slider.value) / 10));
     });
     refs.slider.addEventListener('change', () => {
       scrubbing = false;
@@ -601,6 +606,7 @@ export function createWidget({ onControl } = {}) {
       slider: byRole('slider'),
       percent: byRole('percent'),
       timeLeft: byRole('time-left'),
+      status: byRole('status'),
       settings: byRole('settings'),
       settingsInner: byRole('settings-inner'),
       voice: byRole('voice'),
@@ -619,6 +625,7 @@ export function createWidget({ onControl } = {}) {
 
   function mount() {
     if (hostEl) return;
+    loadFonts();
 
     hostEl = document.createElement('div');
     hostEl.id = SHADOW_ROOT_ID;
@@ -632,7 +639,7 @@ export function createWidget({ onControl } = {}) {
     shadow.appendChild(styleEl);
 
     const container = document.createElement('div');
-    container.className = 'boyle-widget';
+    container.className = 'boyle-card boyle-widget';
     container.innerHTML = buildMarkup();
     shadow.appendChild(container);
 
@@ -696,8 +703,8 @@ function buildResumeBannerMarkup() {
 <div class="boyle-resume-banner-title">Resume reading?</div>
 <div class="boyle-resume-banner-preview" data-role="preview"></div>
 <div class="boyle-resume-banner-actions">
-  <button type="button" class="boyle-btn boyle-btn--secondary" data-action="start-over">Start over</button>
-  <button type="button" class="boyle-btn boyle-btn--primary" data-action="resume">Resume</button>
+  <button type="button" class="boyle-key boyle-btn boyle-btn--secondary" data-action="start-over">Start over</button>
+  <button type="button" class="boyle-key boyle-btn boyle-btn--primary" data-action="resume">Resume</button>
 </div>
 `;
 }
@@ -721,6 +728,7 @@ function createResumeBanner({ onDecision } = {}) {
 
   function mount() {
     if (hostEl) return;
+    loadFonts();
 
     hostEl = document.createElement('div');
     hostEl.id = RESUME_BANNER_ROOT_ID;
@@ -734,7 +742,7 @@ function createResumeBanner({ onDecision } = {}) {
     shadow.appendChild(styleEl);
 
     const container = document.createElement('div');
-    container.className = 'boyle-resume-banner';
+    container.className = 'boyle-card boyle-resume-banner';
     container.innerHTML = buildResumeBannerMarkup();
     shadow.appendChild(container);
 

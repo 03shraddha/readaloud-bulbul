@@ -4,18 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Boyle Settings</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
   <div class="page">
     <header class="header">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div>
-          <h1>Boyle</h1>
-          <p class="tagline">Read-aloud settings</p>
-        </div>
-      </div>
+      <h1>Boyle</h1>
+      <p>Settings</p>
     </header>
 
     <main class="content">
@@ -35,7 +31,7 @@
               autocomplete="off"
               spellcheck="false"
             />
-            <button type="button" id="testConnectionBtn" class="btn btn-secondary">Test connection</button>
+            <button type="button" id="testConnectionBtn" class="key btn">Test connection</button>
           </div>
           <div id="connectionStatus" class="status" role="status" aria-live="polite"></div>
         </div>
@@ -92,7 +88,7 @@
             <span class="toggle-title">Auto-scroll</span>
             <span class="toggle-desc">Keep the page scrolled to the sentence being read.</span>
           </span>
-          <input type="checkbox" id="autoScroll" name="autoScroll" />
+          <input type="checkbox" role="switch" class="switch" id="autoScroll" name="autoScroll" />
         </label>
 
         <label class="toggle-row" for="skipPromoted">
@@ -100,7 +96,7 @@
             <span class="toggle-title">Skip promoted tweets</span>
             <span class="toggle-desc">When off, promoted tweets are announced as &ldquo;Sponsored&rdquo; instead of skipped.</span>
           </span>
-          <input type="checkbox" id="skipPromoted" name="skipPromoted" />
+          <input type="checkbox" role="switch" class="switch" id="skipPromoted" name="skipPromoted" />
         </label>
 
         <label class="toggle-row" for="announceRetweets">
@@ -108,8 +104,29 @@
             <span class="toggle-title">Announce retweets</span>
             <span class="toggle-desc">Say who retweeted before reading the tweet.</span>
           </span>
-          <input type="checkbox" id="announceRetweets" name="announceRetweets" />
+          <input type="checkbox" role="switch" class="switch" id="announceRetweets" name="announceRetweets" />
         </label>
+      </section>
+
+      <!-- Ads -->
+      <section class="card" aria-labelledby="ads-heading">
+        <h2 id="ads-heading">Ads</h2>
+
+        <label class="toggle-row" for="hideAds">
+          <span>
+            <span class="toggle-title">Hide ads</span>
+            <span class="toggle-desc">Hide Google ads, other ads, and sponsored links on every site.</span>
+          </span>
+          <input type="checkbox" role="switch" class="switch" id="hideAds" name="hideAds" />
+        </label>
+
+        <div class="sites">
+          <h3 id="adsSitesHeading">Sites that still show ads</h3>
+          <p id="adsSitesEmpty" class="hint">
+            None. To add a site, open it, click the Boyle icon, and turn off &ldquo;Hide ads&rdquo;.
+          </p>
+          <ul id="adsSites" class="site-list" aria-labelledby="adsSitesHeading"></ul>
+        </div>
       </section>
 
       <!-- Danger zone -->
@@ -119,7 +136,7 @@
           Boyle remembers where you left off on articles and X timelines so it can offer to
           resume. <span id="progressCount"></span>
         </p>
-        <button type="button" id="clearProgressBtn" class="btn btn-danger">
+        <button type="button" id="clearProgressBtn" class="key btn btn-danger">
           Clear all saved reading positions
         </button>
         <div id="clearProgressStatus" class="status" role="status" aria-live="polite"></div>

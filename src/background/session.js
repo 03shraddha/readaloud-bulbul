@@ -463,6 +463,16 @@ class Session {
   handleControlPlay() {
     log.info('Play pressed; status', this.status, 'cursor', this.cursor);
     if (this.status === 'stopped' || this.status === 'error' || this.destroyed) return;
+    if (this.exhausted && this.totalSentences === 0) {
+      // Nothing will ever play, so do not show "loading".
+      this.sendToTab(
+        makeEnvelope(MSG.TOAST, TARGET.CONTENT, this.sessionId, {
+          level: 'info',
+          message: 'Boyle found no text to read on this page.',
+        })
+      );
+      return;
+    }
     this.wasPlaying = false;
     this.armAudioWatchdog();
 
@@ -536,8 +546,9 @@ class Session {
   /**
    * The TTS backend did not answer at all. Pause where we are and tell the
    * reader, so nothing is skipped. Play tries again.
+   * @param {string} [message] - when it did answer, but refuses to work
    */
-  handleBackendUnreachable() {
+  handleBackendUnreachable(message) {
     if (this.status === 'stopped' || this.destroyed) return;
     const base = persistence.getCachedSettings()?.backendBaseUrl || 'the backend';
     this.status = 'paused';
@@ -546,8 +557,8 @@ class Session {
     this.sendToTab(
       makeEnvelope(MSG.TOAST, TARGET.CONTENT, this.sessionId, {
         level: 'error',
-        message: `Cannot reach the voice server at ${base}. Press Play to try again. If this continues, run "npm run service:install" in the Boyle folder.`,
-        code: 'NETWORK',
+        message: message || `Cannot reach the voice server at ${base}. Press Play to try again. If this continues, run "npm run service:install" in the Boyle folder.`,
+        code: message ? 'REFUSED' : 'NETWORK',
       })
     );
   }
@@ -1065,12 +1076,13 @@ let current = null;
  * @param {number} tabId
  * @returns {string} the new sessionId
  */
-export function prepareNewSession(tabId) {
+export function prepareNewSession(tabId, { autoPlay = false } = {}) {
   if (current) {
     current.endSession('navigation');
   }
   const sessionId = genSessionId();
   current = new Session({ sessionId, tabId });
+  current.autoPlay = autoPlay;
   return sessionId;
 }
 
@@ -1295,8 +1307,10 @@ export async function handleStartReading(payload, tabId, incomingSessionId) {
   // Extraction finishing does not mean the user wants audio yet -- activating
   // the extension should land on a ready-to-go, paused widget; playback only
   // starts once they press Play (handleControlPlay does the real startup the
-  // first time). See markReady()/handleControlPlay().
+  // first time). See markReady()/handleControlPlay(). The toolbar menu and
+  // the shortcut are different: there the user did ask for audio.
   session.markReady();
+  if (session.autoPlay && session.status === 'paused') session.handleControlPlay();
 }
 
 /**
@@ -1468,6 +1482,24 @@ export function endSessionForTab(tabId, reason) {
   if (current && current.tabId === tabId) {
     current.endSession(reason);
   }
+}
+
+/**
+ * A new document announced itself in this tab. Chrome reports a reload with
+ * no URL change, so onUpdated misses it. The new document knows none of the
+ * old session's sentences: Play would give sound with no player and no
+ * highlight. End that session; its place is saved, and Play starts from it.
+ * @param {number|null} tabId
+ */
+export async function handlePageLoaded(tabId) {
+  if (tabId == null) return;
+  if (current) {
+    // No sentences yet: this is the document that Play just started.
+    if (current.tabId === tabId && current.totalSentences > 0) current.endSession('navigation');
+    return;
+  }
+  const snapshot = await persistence.readSessionSnapshot();
+  if (!current && snapshot?.tabId === tabId) await persistence.clearSessionSnapshot();
 }
 
 /**
