@@ -6,8 +6,8 @@
  *    env.target === 'background', routes by env.type, and returns `true`
  *    ONLY for the messages that get a reply),
  *  - starting to read from the toolbar menu (src/popup) or the keyboard
- *    shortcut (send ACTIVATE to the tab; if the content script hasn't
- *    loaded, inject the loader and retry),
+ *    shortcut (send ACTIVATE to the tab; add the reader to it first if the
+ *    page does not have it),
  *  - chrome.tabs.onRemoved / onUpdated (end sessions on navigation),
  *  - chrome.runtime.onSuspend (flush progress before the worker is killed).
  *
@@ -23,6 +23,7 @@ import * as persistence from './persistence.js';
 import * as offscreenManager from './offscreen-manager.js';
 import { clearSavedAudio } from './audio-store.js';
 import { startAdsMenu } from './ads-menu.js';
+import { startPageTools } from './page-tools.js';
 import { startFocus } from '../focus/background.js';
 import { isReadable } from '../shared/sites.js';
 
@@ -32,17 +33,6 @@ const log = createLogger('background:sw');
 // traced afterwards. See src/shared/debug-trail.js.
 startDebugTrail('background');
 
-/** Attempts (with delay between each) to reach a just-injected content
- * script before giving up. See activateTab()'s doc comment for why more
- * than one immediate retry is needed. */
-const POST_INJECT_RETRY_ATTEMPTS = 5;
-const POST_INJECT_RETRY_DELAY_MS = 100;
-
-/** @param {number} ms @returns {Promise<void>} */
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 // Warm the settings cache immediately; session.js/prefetch-queue.js read it
 // synchronously afterwards.
 persistence.loadSettingsCache();
@@ -51,6 +41,7 @@ startAdsMenu();
 
 // "Block sites" and the timer. They have their own messages and storage.
 startFocus();
+startPageTools();
 
 // ---------------------------------------------------------------------------
 // The reader's chrome.runtime.onMessage listener
@@ -72,11 +63,6 @@ function handleMessage(env, sender, sendResponse) {
 
   switch (env.type) {
     // --- content -> background ---
-    case MSG.CONTENT_READY:
-      session.handlePageLoaded(tabId);
-      persistence.handleContentReady(env.payload, tabId);
-      return undefined;
-
     case MSG.START_READING:
       session.handleStartReading(env.payload, tabId, env.sessionId);
       return undefined;
@@ -128,12 +114,6 @@ function handleMessage(env, sender, sendResponse) {
       session.handleHighlightResult(env.payload, env.sessionId, tabId);
       return undefined;
 
-    case MSG.RESUME_DECISION: {
-      const shouldActivate = persistence.handleResumeDecision(env.payload, tabId);
-      if (shouldActivate && tabId != null) activateTab(tabId);
-      return undefined;
-    }
-
     // --- popup -> background ---
     case MSG.TOGGLE_READING:
       toggleReading(tabId).then((ok) => sendResponse({ ok }));
@@ -181,23 +161,8 @@ chrome.runtime.onMessage.addListener(handleMessage);
 // ---------------------------------------------------------------------------
 
 /**
- * Sends ACTIVATE to `tabId`, reserving a fresh sessionId first. If the
- * content script hasn't been injected yet (fresh install, or a page that
- * loaded before the extension did), injects the loader and retries.
- *
- * `chrome.scripting.executeScript()`'s promise resolves once loader.js's
- * synchronous IIFE finishes running -- but loader.js (src/content/loader.js)
- * does nothing more than kick off `import(mainUrl)` and return immediately;
- * it never awaits it. The actual `chrome.runtime.onMessage` listener is only
- * registered once that dynamically-imported main.js module has finished
- * being fetched/evaluated and its boot() has run -- which is inherently
- * asynchronous (a real network/cache fetch of an ES module graph, not a
- * same-tick continuation). A single immediate sendMessage() right after
- * executeScript() resolves races that import and reliably loses on a cold
- * module cache, throwing "Could not establish connection. Receiving end
- * does not exist." even though injection genuinely succeeded and the
- * listener shows up moments later. Retrying a few times with a short delay
- * gives that import the room it needs instead of giving up on the first miss.
+ * Sends ACTIVATE to `tabId`, with a new sessionId. The reader is not in the
+ * page until the first time, so a page that does not answer gets it first.
  * @param {number} tabId
  * @param {{autoPlay?: boolean}} [options] - autoPlay: start the audio as soon
  *   as the text is ready, instead of waiting for Play in the player
@@ -209,38 +174,16 @@ async function activateTab(tabId, { autoPlay = false } = {}) {
 
   log.info('activating tab', tabId, sessionId);
   try {
-    await chrome.tabs.sendMessage(tabId, envelope);
-    log.info('ACTIVATE delivered to content script');
+    await chrome.tabs.sendMessage(tabId, envelope).catch(async () => {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['src/content/loader.js'] });
+      await chrome.tabs.sendMessage(tabId, envelope);
+    });
     return true;
   } catch (err) {
-    log.debug('content script not reachable, injecting loader and retrying', err?.message);
-  }
-
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: ['src/content/loader.js'],
-    });
-  } catch (injectErr) {
-    log.error('failed to inject loader', injectErr);
+    log.error('could not start the reader in the page', err);
     session.abortPendingSession(sessionId);
     return false;
   }
-
-  let lastErr = null;
-  for (let attempt = 1; attempt <= POST_INJECT_RETRY_ATTEMPTS; attempt++) {
-    try {
-      await chrome.tabs.sendMessage(tabId, envelope);
-      return true;
-    } catch (retryErr) {
-      lastErr = retryErr;
-      if (attempt < POST_INJECT_RETRY_ATTEMPTS) await delay(POST_INJECT_RETRY_DELAY_MS);
-    }
-  }
-
-  log.error('failed to activate tab after injecting loader', lastErr);
-  session.abortPendingSession(sessionId);
-  return false;
 }
 
 const EXTRACT_PATIENCE_MS = 8000;
@@ -293,9 +236,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   // (archive.is adds #selection-... on each click). Ask the page: if it still
   // holds the session, the text is still there and the reading goes on. A
   // move to another view in the same document is handled in main.js.
-  if (changeInfo.status === 'loading' && changeInfo.url) {
-    session.endSessionIfPageGone(tabId);
-  }
+  // A reload has no new address, so look once more when the page is complete.
+  if (changeInfo.status === 'loading' && changeInfo.url) session.endSessionIfPageGone(tabId);
+  else if (changeInfo.status === 'complete') session.endSessionIfPageGone(tabId, { keepStarting: true });
 });
 
 // ---------------------------------------------------------------------------

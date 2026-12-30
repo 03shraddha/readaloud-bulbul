@@ -1188,8 +1188,7 @@ async function rebuildSession(tabId) {
   if (Number.isInteger(snapshot.stopAfterIndex)) recovered.stopAfterIndex = snapshot.stopAfterIndex;
   // Re-establish as 'paused' -- never auto-resume audio off a bare SW
   // restart. This just unblocks the next CONTROL_* (e.g. the user pressing
-  // play again) or the existing CONTENT_READY -> RESUME_AVAILABLE prompt
-  // from silently no-op'ing against a null `current`.
+  // play again) from silently no-op'ing against a null `current`.
   // If the audio page survived and still plays, its next event continues the
   // session: see continueFromPlayer().
   recovered.status = 'paused';
@@ -1266,43 +1265,13 @@ export async function handleStartReading(payload, tabId, incomingSessionId) {
 
   session.applyStartReading(payload);
 
-  const pending = tabId != null ? persistence.getPendingResume(tabId) : null;
-  let resumed = false;
-  if (pending) {
-    resumed = session.tryApplyResume(pending.record);
-    persistence.clearPendingResume(tabId);
+  const record = await persistence.getStoredProgress(session.contentKey);
+  // A second activation during that wait makes a newer session. Leave it alone.
+  if (current !== session) {
+    log.debug('session superseded during resume lookup', session.sessionId);
+    return;
   }
-
-  if (!resumed) {
-    // Falls through here in two cases: (a) no pending offer at all -- the
-    // "pending" resume is populated exactly once, at CONTENT_READY
-    // (page-load) time, and consumed exactly once by whichever ACTIVATE
-    // reads it first, so re-clicking the toolbar icon again later in the
-    // same page load (rather than using the widget's own Play button)
-    // always found it already gone; or (b) a pending offer existed but
-    // tryApplyResume() rejected/couldn't use it (e.g. its URL-based guess
-    // landed on a since-changed article version) -- in which case the
-    // EXACT contentKey, now known post-extraction, might still have a
-    // valid, more specific record even though the coarser guess didn't.
-    // Either way, a direct lookup by the session's real contentKey is
-    // strictly more precise than the pending offer's URL-based guess.
-    const record = await persistence.getStoredProgress(session.contentKey);
-
-    // The lookup above is this function's only await, and a rapid second
-    // (or third) activation on the same tab -- e.g. mashing the toolbar
-    // icon -- can replace `current` with a NEWER session while it was in
-    // flight. Applying a resume to `session` past this point would mutate
-    // an object nothing references anymore and could still fire a stray
-    // toast/message for a session the user has already moved past. Bail
-    // out quietly rather than act on stale state; mirrors resolveCurrent()'s
-    // own re-check after its recovery await, just above.
-    if (current !== session) {
-      log.debug('session superseded during resume lookup, discarding stale resume attempt', session.sessionId);
-      return;
-    }
-
-    if (record) session.tryApplyResume(record);
-  }
+  if (record) session.tryApplyResume(record);
 
   // Extraction finishing does not mean the user wants audio yet -- activating
   // the extension should land on a ready-to-go, paused widget; playback only
@@ -1489,32 +1458,20 @@ export function endSessionForTab(tabId, reason) {
  * holds the text answers that it is still there.
  * @param {number} tabId
  */
-export async function endSessionIfPageGone(tabId) {
+export async function endSessionIfPageGone(tabId, { keepStarting = false } = {}) {
   const session = current;
-  if (!session || session.tabId !== tabId) return;
+  // No sentences yet: Play was pressed while this page was still loading.
+  if (session && (session.tabId !== tabId || (keepStarting && session.totalSentences === 0))) return;
+  // The worker can have slept through a reading, which is then only in storage.
+  const target = session ?? (await persistence.readSessionSnapshot());
+  if (target?.tabId !== tabId) return;
   const reply = await safeSendTabMessage(
     tabId,
-    makeEnvelope(MSG.CHECK_ALIVE, TARGET.CONTENT, session.sessionId, {})
+    makeEnvelope(MSG.CHECK_ALIVE, TARGET.CONTENT, target.sessionId, {})
   ).catch(() => null);
-  if (!reply?.alive && current === session) session.endSession('navigation');
-}
-
-/**
- * A new document announced itself in this tab. Chrome reports a reload with
- * no URL change, so onUpdated misses it. The new document knows none of the
- * old session's sentences: Play would give sound with no player and no
- * highlight. End that session; its place is saved, and Play starts from it.
- * @param {number|null} tabId
- */
-export async function handlePageLoaded(tabId) {
-  if (tabId == null) return;
-  if (current) {
-    // No sentences yet: this is the document that Play just started.
-    if (current.tabId === tabId && current.totalSentences > 0) current.endSession('navigation');
-    return;
-  }
-  const snapshot = await persistence.readSessionSnapshot();
-  if (!current && snapshot?.tabId === tabId) await persistence.clearSessionSnapshot();
+  if (reply?.alive || current !== session) return;
+  if (session) session.endSession('navigation');
+  else await persistence.clearSessionSnapshot();
 }
 
 /**

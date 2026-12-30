@@ -8,13 +8,11 @@
 // --- Backend ---
 export const DEFAULT_BACKEND_BASE_URL = 'http://localhost:8787';
 export const SYNTH_PATH = '/v1/synthesize';
-export const SYNTH_BATCH_PATH = '/v1/synthesize/batch';
 export const HEALTH_PATH = '/v1/health';
 export const VOICES_PATH = '/v1/voices';
 
 // --- Text ---
 export const MAX_SENTENCE_CHARS = 900;
-export const BULBUL_MAX_CHARS = 2500;
 
 // --- Audio pipeline ---
 // Raised from 3/2 after real (non-mock) testing showed the buffer eroding

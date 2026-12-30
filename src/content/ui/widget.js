@@ -23,14 +23,6 @@
  * on toolbar-icon activation and disappears on stop" (PRD). unmount() is
  * always synchronous/immediate — see the SESSION_ENDED handling below for
  * why a deferred unmount would be actively wrong.
- *
- * The resume offer ("Resume reading?") is a SEPARATE, much smaller component
- * — `createResumeBanner({onDecision})` — with its own Shadow DOM root. It is
- * NOT part of this widget's mount path: RESUME_AVAILABLE can arrive at
- * page-load time (persistence.handleContentReady(), before the user has
- * clicked anything), and offering to resume must never itself summon the
- * full player. Only an explicit user action — clicking "Resume" on the
- * banner, or a fresh toolbar-icon ACTIVATE — mounts the full widget.
  */
 
 import { MSG, TARGET, makeEnvelope, safeSendRuntimeMessage } from '../../shared/messages.js';
@@ -45,18 +37,13 @@ import {
   DEFAULT_HIGHLIGHT_PALETTE,
 } from '../../shared/constants.js';
 import { formatTimeLeft } from '../../shared/time-left.js';
-import { getWidgetStyles, getResumeBannerStyles } from './widget-styles.js';
+import { getWidgetStyles } from './widget-styles.js';
 import { ICONS } from './icons.js';
 import { loadFonts } from './fonts.js';
 
 const DEFAULT_MARGIN_PX = 20;
 const TOAST_TTL_MS = 4200;
 const MAX_TOASTS = 3;
-
-/** Shadow-DOM host id for the resume banner — deliberately distinct from
- * SHADOW_ROOT_ID (the full widget's), since the two are separate mount
- * paths that are never meant to be conflated. */
-const RESUME_BANNER_ROOT_ID = 'boyle-resume-root';
 
 function formatRate(rate) {
   const n = Number(rate);
@@ -692,104 +679,6 @@ export function createWidget({ onControl } = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Resume banner — a separate, minimal, dismissible component with its own
-// Shadow DOM root. Deliberately NOT `createWidget()`: mounting/showing this
-// must never mount the full player (see module doc comment above).
-// ---------------------------------------------------------------------------
-
-function buildResumeBannerMarkup() {
-  return `
-<button type="button" class="boyle-resume-banner-close" data-action="close" aria-label="Dismiss">${ICONS.close}</button>
-<div class="boyle-resume-banner-title">Resume reading?</div>
-<div class="boyle-resume-banner-preview" data-role="preview"></div>
-<div class="boyle-resume-banner-actions">
-  <button type="button" class="boyle-key boyle-btn boyle-btn--secondary" data-action="start-over">Start over</button>
-  <button type="button" class="boyle-key boyle-btn boyle-btn--primary" data-action="resume">Resume</button>
-</div>
-`;
-}
-
-/**
- * @param {{onDecision?: (decision:{accept:boolean,index:number})=>void}} [callbacks]
- */
-function createResumeBanner({ onDecision } = {}) {
-  let hostEl = null;
-  let shadow = null;
-  let refs = {};
-  let payload = null;
-
-  function unmount() {
-    if (!hostEl) return;
-    hostEl.remove();
-    hostEl = null;
-    shadow = null;
-    refs = {};
-  }
-
-  function mount() {
-    if (hostEl) return;
-    loadFonts();
-
-    hostEl = document.createElement('div');
-    hostEl.id = RESUME_BANNER_ROOT_ID;
-    hostEl.style.position = 'fixed';
-    hostEl.style.zIndex = String(WIDGET_Z_INDEX);
-
-    shadow = hostEl.attachShadow({ mode: 'closed' });
-
-    const styleEl = document.createElement('style');
-    styleEl.textContent = getResumeBannerStyles();
-    shadow.appendChild(styleEl);
-
-    const container = document.createElement('div');
-    container.className = 'boyle-card boyle-resume-banner';
-    container.innerHTML = buildResumeBannerMarkup();
-    shadow.appendChild(container);
-
-    refs = {
-      container,
-      preview: container.querySelector('[data-role="preview"]'),
-      resumeBtn: container.querySelector('[data-action="resume"]'),
-      startOverBtn: container.querySelector('[data-action="start-over"]'),
-      closeBtn: container.querySelector('[data-action="close"]'),
-    };
-
-    refs.resumeBtn.addEventListener('click', () => {
-      const idx = payload?.index ?? 0;
-      unmount();
-      onDecision?.({ accept: true, index: idx });
-    });
-    refs.startOverBtn.addEventListener('click', () => {
-      const idx = payload?.index ?? 0;
-      unmount();
-      onDecision?.({ accept: false, index: idx });
-    });
-    // A plain dismiss (the "x") is not a decision — it doesn't tell the
-    // background anything, it just hides the offer for now. Unlike
-    // "Start over" it does not decline the pending resume.
-    refs.closeBtn.addEventListener('click', () => unmount());
-
-    (document.documentElement || document.body).appendChild(hostEl);
-    if (payload) refs.preview.textContent = payload.previewText || '';
-  }
-
-  /**
-   * @param {import('../../shared/types.js').ResumeAvailablePayload|null} nextPayload
-   */
-  function show(nextPayload) {
-    payload = nextPayload || null;
-    if (!payload) {
-      unmount();
-      return;
-    }
-    mount();
-    refs.preview.textContent = payload.previewText || '';
-  }
-
-  return { show, unmount };
-}
-
-// ---------------------------------------------------------------------------
 // Backward-compatible default export.
 //
 // src/content/main.js (foundation) currently dynamic-imports this module and
@@ -801,15 +690,11 @@ function createResumeBanner({ onDecision } = {}) {
 // default export is a lazily-mounted singleton wired to send CONTROL_*
 // messages straight to the background, plus a small `onMessage(type,
 // payload)` dispatcher for the background -> content messages main.js
-// forwards verbatim (SESSION_STARTED, PLAYBACK_STATE, RESUME_AVAILABLE,
-// SESSION_ENDED, TOAST).
+// forwards verbatim (SESSION_STARTED, PLAYBACK_STATE, SESSION_ENDED, TOAST).
 //
 // Two lifecycles are deliberately kept independent here:
 //  - The full widget singleton only ever mounts via an explicit `mount()`
-//    call (from main.js's ACTIVATE handler) or the resume banner's "Resume"
-//    button — never as a side effect of merely receiving a message.
-//  - `dispatchMessage` never calls `ensureSingleton()` for RESUME_AVAILABLE,
-//    so a page load with saved progress cannot summon the full player.
+//    call (from main.js's ACTIVATE handler) — never as a side effect of merely receiving a message.
 //  - On SESSION_ENDED the singleton (if one exists) is unmounted
 //    IMMEDIATELY, synchronously, in this same call — never deferred. That
 //    matters because `prepareNewSession()` (background/session.js) ends the
@@ -825,11 +710,9 @@ function createResumeBanner({ onDecision } = {}) {
 // ---------------------------------------------------------------------------
 
 let trackedSessionId = null;
-let trackedResumeContentKey = null;
 let singleton = null;
 /** Settings given before the player exists; applied when it is created. */
 let lastSettings = null;
-let resumeBanner = null;
 
 /** Last status seen from PLAYBACK_STATE — lets singletonControl() tell a
  * play-toggle apart from a pause-toggle without asking the background. */
@@ -878,19 +761,6 @@ async function singletonControl(type, payload) {
   sendControl(type, payload);
 }
 
-function sendResumeDecision({ accept, index }) {
-  safeSendRuntimeMessage(
-    makeEnvelope(MSG.RESUME_DECISION, TARGET.BACKGROUND, trackedSessionId, {
-      contentKey: trackedResumeContentKey,
-      accept,
-      index,
-    })
-  );
-  // A fresh Resume/Start-over decision means whatever banner offer this was
-  // answering no longer applies to this page load.
-  resumeBanner?.show(null);
-}
-
 /** Creates (mounting) the full player singleton if it doesn't exist yet. */
 function ensureSingleton() {
   if (!singleton) {
@@ -906,13 +776,6 @@ function peekSingleton() {
   return singleton;
 }
 
-function ensureResumeBanner() {
-  if (!resumeBanner) {
-    resumeBanner = createResumeBanner({ onDecision: sendResumeDecision });
-  }
-  return resumeBanner;
-}
-
 function dispatchMessage(type, payload) {
   switch (type) {
     case MSG.SESSION_STARTED:
@@ -922,12 +785,6 @@ function dispatchMessage(type, payload) {
       trackedSessionId = payload?.sessionId ?? trackedSessionId;
       if (payload && typeof payload.status === 'string') lastStatus = payload.status;
       ensureSingleton().render(payload);
-      break;
-    case MSG.RESUME_AVAILABLE:
-      // Deliberately NOT ensureSingleton(): showing a resume offer must
-      // never mount the full player widget (see module + section doc above).
-      trackedResumeContentKey = payload?.contentKey ?? trackedResumeContentKey;
-      ensureResumeBanner().show(payload);
       break;
     case MSG.SESSION_ENDED: {
       // Immediate, synchronous unmount — see the block comment above for why
@@ -959,15 +816,9 @@ const defaultExport = {
   // This is content/main.js's teardown() entry point (pagehide, X/Twitter
   // pushState navigation, and the pre-mount teardown in handleActivate), and
   // teardown means "everything this content script put on the page goes
-  // away". The resume banner lives in its own Shadow DOM root, outside the
-  // full widget's singleton, so it has to be dismissed explicitly here —
-  // otherwise a "Resume reading?" offer for the *previous* X view survives an
-  // SPA navigation and answers with a now-stale contentKey. Dropping the
-  // offer without sending a RESUME_DECISION is exactly what the banner's own
-  // "x" button does, so the background is never left waiting on it.
+  // away".
   unmount: (...args) => {
     peekSingleton()?.unmount(...args);
-    resumeBanner?.unmount();
     // trackedSessionId is what tags every outgoing CONTROL_* message (see
     // sendControl() above) -- it only advances forward on SESSION_STARTED/
     // PLAYBACK_STATE, so without clearing it here a click made during the

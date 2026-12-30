@@ -21,7 +21,6 @@ export const TARGET = Object.freeze({
  */
 export const MSG = Object.freeze({
   // --- content -> background ---
-  CONTENT_READY: 'CONTENT_READY',
   START_READING: 'START_READING',
   APPEND_UNITS: 'APPEND_UNITS',
   CONTROL_PLAY: 'CONTROL_PLAY',
@@ -34,7 +33,6 @@ export const MSG = Object.freeze({
   CONTROL_SET_OPTION: 'CONTROL_SET_OPTION',
   REQUEST_STATE: 'REQUEST_STATE',
   HIGHLIGHT_RESULT: 'HIGHLIGHT_RESULT',
-  RESUME_DECISION: 'RESUME_DECISION',
 
   // --- popup -> background ---
   TOGGLE_READING: 'TOGGLE_READING',
@@ -50,7 +48,6 @@ export const MSG = Object.freeze({
   HIGHLIGHT_SENTENCE: 'HIGHLIGHT_SENTENCE',
   CLEAR_HIGHLIGHT: 'CLEAR_HIGHLIGHT',
   REQUEST_MORE_UNITS: 'REQUEST_MORE_UNITS',
-  RESUME_AVAILABLE: 'RESUME_AVAILABLE',
   TOAST: 'TOAST',
   RESYNC_UNITS: 'RESYNC_UNITS',
   // Is this session's page still here? The page answers {alive: true}.

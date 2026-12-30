@@ -266,12 +266,4 @@ export function scrollIntoViewSmart(target, opts = {}) {
   }
 }
 
-/**
- * Exposed for tests / debugging only — not part of the public contract.
- * @returns {boolean}
- */
-export function isAutoScrollSuspended() {
-  return isSuspendedByUser();
-}
-
 export default scrollIntoViewSmart;

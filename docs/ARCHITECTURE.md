@@ -6,7 +6,7 @@ detailed technical reference for how Boyle is built.
 ## No build step, by design
 
 There is no webpack/esbuild/rollup/tsc anywhere in this repo. Chrome MV3
-does not allow `"type": "module"` on a manifest-declared content script, so
+does not add a module to a web page directly, so
 `src/content/loader.js` is a tiny classic script that does
 `import(chrome.runtime.getURL('src/content/main.js'))`, real ES modules,
 loaded dynamically, with zero tooling. The background service worker
@@ -96,7 +96,7 @@ src/shared/                  foundation, read-only contracts for every task
     sentence-splitter.js            splitSentences
 
 src/content/                 per-tab content script
-  loader.js                    classic script, manifest-injected
+  loader.js                    classic script, added when you press play
   main.js                       in-page orchestrator
   extract/
     registry.js                  host -> extractor routing
@@ -110,23 +110,26 @@ src/content/                 per-tab content script
 src/background/              service worker ("the brain")
   service-worker.js / session.js / tts-client.js / prefetch-queue.js /
   persistence.js / offscreen-manager.js
+  page-tools.js                  adds the blocker, timer and speed scripts to
+                                 pages only while they are in use
 
 src/offscreen/                audio playback document
   offscreen.html / offscreen.js / audio-queue.js
 
 src/popup/                    menu under the toolbar icon, one row per tool
   popup.html / popup.js / popup.css
-  block.js / timer.js / youtube.js / ask-why.js
+  block.js / timer.js / speed.js / youtube.js / ask-why.js
 
 src/content/ads/              hides ads, separate from the reader
   ads.css / hide-ads.js
 
-src/focus/                    block sites, timer, YouTube: separate from the reader
+src/focus/                    block sites, timer, video speed, YouTube: separate from the reader
   rules.js                      the decision to block, shared by every part
   background.js                  makes every change, counts time, keeps history
   guard.js                       content script: swaps a blocked site
   blocked.* / week.*             the block page and "Your week"
   timer.js                       content script: the timer on every site
+  speed.js                       content script: the speed of videos
   youtube/                       settings list, content script, page rules
 
 src/options/                  extension options page

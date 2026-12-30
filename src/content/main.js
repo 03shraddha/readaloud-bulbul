@@ -13,7 +13,7 @@
  *    APPEND_UNITS.
  *  - On HIGHLIGHT_SENTENCE: run the ensureVisible -> resolveAnchor ->
  *    highlighter/fallback sequence and reply HIGHLIGHT_RESULT.
- *  - Forward PLAYBACK_STATE / CLEAR_HIGHLIGHT / RESUME_AVAILABLE /
+ *  - Forward PLAYBACK_STATE / CLEAR_HIGHLIGHT /
  *    SESSION_ENDED / TOAST to the widget.
  *  - Forward widget control callbacks to the background as CONTROL_*.
  *  - Tear down on pagehide and on SPA URL change (X pushState); an SPA
@@ -656,7 +656,6 @@ function onRuntimeMessage(env, _sender, sendResponse) {
       if (lastPlaybackStatus !== 'playing') wordTracker?.setPlaying(false);
       forwardToWidget(env.type, env.payload);
       break;
-    case MSG.RESUME_AVAILABLE:
     case MSG.TOAST:
       forwardToWidget(env.type, env.payload);
       break;
@@ -684,17 +683,6 @@ export function sendControl(controlType, payload = {}) {
 // Boot + teardown
 // ---------------------------------------------------------------------------
 
-function announceContentReady() {
-  const extractorId = activeExtractor?.id ?? null;
-  safeSendRuntimeMessage(
-    makeEnvelope(MSG.CONTENT_READY, TARGET.BACKGROUND, sessionId, {
-      url: location.href,
-      host: location.host,
-      extractorId,
-      title: document.title,
-    })
-  );
-}
 
 function teardown() {
   activeExtractor?.dispose?.();
@@ -852,7 +840,7 @@ async function onPageClick(e) {
   if (pressPoint && Math.hypot(e.clientX - pressPoint.x, e.clientY - pressPoint.y) > DRAG_PX) return;
   const target = e.target;
   if (!(target instanceof Element) || target.closest(CLICK_IGNORE_SELECTOR)) return;
-  if (target.closest('#boyle-root, #boyle-resume-root, #boyle-timer')) return;
+  if (target.closest('#boyle-root, #boyle-timer')) return;
   // Text that this press selected. Some pages keep an older selection alive
   // through a click; that one says nothing about this click.
   const selected = selectedText();
@@ -911,13 +899,8 @@ function watchForSpaNavigation() {
   // SPA route changes (X, Substack's reader, most app-like sites) swap the
   // view without a page load, so pagehide never fires.
   //
-  // The pushState patch below is kept, but it cannot be the only signal: a
-  // content script runs in an isolated world with its own `history`
-  // wrapper, so calls the PAGE makes to pushState never pass through the
-  // patched function. With only that patch and popstate, clicking from one
-  // tweet to another went undetected, and the session kept reading and
-  // highlighting against a view that was gone. A cheap poll of the URL
-  // sees every kind of same-document navigation, whichever world made it.
+  // This script cannot see the page's own pushState calls, so look at the
+  // address often. That finds every kind of move inside one document.
   const checkUrl = () => {
     if (location.href === lastUrl) return;
 
@@ -955,13 +938,6 @@ function watchForSpaNavigation() {
 
   window.addEventListener('popstate', checkUrl);
 
-  const originalPushState = history.pushState;
-  history.pushState = function patchedPushState(...args) {
-    const result = originalPushState.apply(this, args);
-    checkUrl();
-    return result;
-  };
-
   setInterval(checkUrl, 600);
 }
 
@@ -992,7 +968,6 @@ function boot() {
   window.addEventListener('pointerdown', onPagePointerDown, true);
   window.addEventListener('click', onPageClick, true);
   watchForSpaNavigation();
-  announceContentReady();
   log.debug('content main booted', { url: location.href });
 }
 

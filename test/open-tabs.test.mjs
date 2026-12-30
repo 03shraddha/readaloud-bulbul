@@ -1,28 +1,33 @@
 /**
- * Every script that the manifest adds to web pages must also be added to the
- * tabs that are open when Boyle is installed or reloaded. Without that, an old
- * copy stays in the tab and ignores the switches in the menu.
+ * A script that Boyle adds to web pages can meet an old copy of itself in a tab
+ * that was open while Boyle was reloaded. If the new copy then refuses to
+ * start, the switches in the menu do nothing in that tab.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const url = (path) => new URL(`../${path}`, import.meta.url);
+const read = (path) => readFileSync(url(path), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
-const background = read('src/focus/background.js');
-// The reader is added when it is used, by service-worker.js.
-const files = [...new Set(manifest.content_scripts.flatMap((s) => [...(s.js || []), ...(s.css || [])]))]
-  .filter((file) => file !== 'src/content/loader.js');
+const tools = [...read('src/background/page-tools.js').matchAll(/'(src\/[^']+\.js)'/g)].map((m) => m[1]);
+const files = [...new Set([...manifest.content_scripts.flatMap((s) => [...(s.js || []), ...(s.css || [])]), ...tools])];
 
-test('open tabs get every content script again after a reload', () => {
-  assert.ok(files.length >= 7);
-  for (const file of files) assert.ok(background.includes(`"${file}"`), `${file} is not added to open tabs`);
+test('every script for web pages exists', () => {
+  assert.ok(tools.length >= 4);
+  for (const file of files) assert.ok(existsSync(url(file)), file);
 });
 
-test('no content script refuses to start because an old copy ran', () => {
-  for (const file of files.filter((f) => /(guard|timer|content|hide-ads)\.js$/.test(f))) {
-    assert.match(read(file), /Alive\?\.\(\)\) return;/, file);
-  }
+test('no script refuses to start because an old copy ran', () => {
+  const alone = files.filter((f) => /(guard|timer|speed|content|hide-ads)\.js$/.test(f));
+  assert.equal(alone.length, 5);
+  for (const file of [...alone, 'src/content/loader.js']) assert.match(read(file), /Alive\?\.\(\)\) return/, file);
+});
+
+test('a page carries only the tools that are on from the start', () => {
+  assert.deepEqual(manifest.content_scripts.filter((s) => s.matches.includes('https://*/*')).flatMap((s) => s.js), [
+    'src/content/ads/hide-ads.js',
+  ]);
 });
 
 test('with Shorts allowed, no other YouTube switch hides Shorts by name', () => {

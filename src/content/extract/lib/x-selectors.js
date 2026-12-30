@@ -139,19 +139,3 @@ export function queryAll(root, entry) {
     return [];
   }
 }
-
-/**
- * Logs a warning ONLY for a miss on a non-optional selector. Never logs for
- * optional selectors — their absence is expected, per-tweet variation.
- * @param {{warn:Function}|undefined|null} log
- * @param {{selector:string, optional:boolean}} entry
- * @param {string} name
- * @param {Element} scopeEl
- */
-export function warnIfMissingRequired(log, entry, name, scopeEl) {
-  if (!entry || entry.optional) return;
-  const found = querySelector(scopeEl, entry);
-  if (!found) {
-    log?.warn?.(`[x-selectors] required selector "${name}" (${entry.selector}) not found`, scopeEl);
-  }
-}

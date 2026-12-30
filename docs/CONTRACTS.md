@@ -77,9 +77,9 @@ Every message: `{ type, target: 'background'|'content'|'offscreen', sessionId, p
 See `src/shared/messages.js` (`MSG`) for the authoritative list — every value equals
 its own key by construction, verified by the contract-check harness.
 
-**content → background**: `CONTENT_READY`, `START_READING`, `APPEND_UNITS`,
+**content → background**: `START_READING`, `APPEND_UNITS`,
 `CONTROL_PLAY/PAUSE/TOGGLE/STOP/SKIP/SEEK/SET_RATE/SET_OPTION`, `REQUEST_STATE`,
-`HIGHLIGHT_RESULT`, `RESUME_DECISION`.
+`HIGHLIGHT_RESULT`.
 
 The toolbar menu (`src/popup`) sends `TOGGLE_READING` (reply: `{ ok }`, false on a page Boyle cannot read), `REQUEST_STATE`,
 `CONTROL_SET_RATE` and `CONTROL_SET_OPTION`. It is not in a tab, so it puts
@@ -87,7 +87,7 @@ The toolbar menu (`src/popup`) sends `TOGGLE_READING` (reply: `{ ok }`, false on
 
 **background → content**: `ACTIVATE`, `SESSION_STARTED`, `SESSION_ENDED`,
 `PLAYBACK_STATE`, `HIGHLIGHT_SENTENCE`, `CLEAR_HIGHLIGHT`, `REQUEST_MORE_UNITS`,
-`RESUME_AVAILABLE`, `TOAST`, `CHECK_ALIVE` (the page replies `{alive}`; sent when the tab address changes).
+`TOAST`, `CHECK_ALIVE` (the page replies `{alive}`; sent when the tab address changes).
 
 **background → offscreen**: `OFFSCREEN_INIT`, `SENTENCE_AUDIO_READY`, `AUDIO_PLAY`,
 `AUDIO_PAUSE`, `AUDIO_STOP`, `AUDIO_SET_RATE`, `AUDIO_FLUSH`.
@@ -193,9 +193,9 @@ field (notably `rate`, `pace`, `temperature`).
 - **`ra.session`** — single crash/SW-restart recovery snapshot.
 
 The focus tools keep their own keys, described at the top of `src/focus/rules.js` and
-`src/focus/timer.js`. The block list, its rules, the set hours and the YouTube settings
+`src/focus/timer.js` and `src/focus/speed.js`. The block list, its rules, the set hours and the YouTube settings
 are in `chrome.storage.sync`. The timer keys (`watchTimer`, `watchTimerAt`,
-`watchMinutes`) and the YouTube settings are the exceptions to the write rule above:
+`watchMinutes`), `videoSpeed` and the YouTube settings are the exceptions to the write rule above:
 the menu, the settings page and the timer itself write them.
 
 Writes are debounced at `PROGRESS_SAVE_DEBOUNCE_MS` (2000 ms), flushed immediately

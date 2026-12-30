@@ -17,6 +17,8 @@ helps you stay on task.
 - Blocks sites that distract you, gives them a daily limit, or makes you wait
   before they open.
 - Keeps a timer on top of every site.
+- Plays videos faster or slower on any site: YouTube, Netflix, Prime Video, and
+  more.
 - Cleans up YouTube: hides Shorts, the home feed, suggested videos, and more.
 
 ## How to use it
@@ -38,7 +40,7 @@ helps you stay on task.
    - Turn on **Developer mode**
    - Click **Load unpacked** and pick this repo's folder
    - Pin the toolbar icon
-5. Open any page and click the toolbar icon. A small menu opens with five
+5. Open any page and click the toolbar icon. A small menu opens with six
    rows. Click a row to see its options.
    - **Read aloud**: press play to start. The shortcut is Option+Shift+R
      (Alt+Shift+R on Windows).
@@ -47,10 +49,14 @@ helps you stay on task.
    - **Timer**: pick 10, 15, or 30 minutes, or your own number up to 600. Drag
      the timer where you like. At zero, **Change tab** takes you to the last
      tab you used on another site. On YouTube the video is paused as well.
+   - **Speed up videos**: drag the slider (0.1× to 5×) or pick a quick speed.
+     Every tab uses it, and Boyle remembers it. The switch goes back to normal
+     speed. Calls and live streams are not sped up. If you have another speed
+     extension, remove it, because the two change each other's speed.
    - **Clean up YouTube**: use the switch for all of it. The settings page has
      the full list.
 
-The voice needs the backend from step 3. The other four tools work without it.
+The voice needs the backend from step 3. The other five tools work without it.
 
 ### Block sites
 

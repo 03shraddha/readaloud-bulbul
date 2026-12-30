@@ -132,6 +132,21 @@
       </div>
     </section>
 
+    <section class="tool" data-tool="speed">
+      <div class="row">
+        <button type="button" class="row-main" aria-expanded="false" aria-controls="speedPanel">
+          <span class="name">Speed up videos <span class="chevron" aria-hidden="true"></span></span>
+          <span class="state" id="speedState"></span>
+        </button>
+        <input type="checkbox" role="switch" class="switch" id="speedOn" aria-label="Speed up videos" />
+      </div>
+      <div class="panel" id="speedPanel" hidden>
+        <div class="speed-value" id="speedValue" aria-hidden="true"></div>
+        <input type="range" class="slider" id="speedSlider" min="0.1" max="5" step="0.05" aria-label="Video speed" />
+        <div class="presets" id="speedPresets" role="group" aria-label="Quick speeds"></div>
+      </div>
+    </section>
+
     <section class="tool" data-tool="youtube">
       <div class="row">
         <button type="button" class="row-main" aria-expanded="false" aria-controls="youtubePanel">

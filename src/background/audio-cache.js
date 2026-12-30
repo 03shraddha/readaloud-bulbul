@@ -185,8 +185,3 @@ export function clearAudioCache() {
   done.clear();
   totalChars = 0;
 }
-
-/** @returns {{entries:number, pending:number, totalChars:number}} */
-export function audioCacheStats() {
-  return { entries: done.size, pending: pending.size, totalChars };
-}

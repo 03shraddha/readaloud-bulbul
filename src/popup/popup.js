@@ -7,7 +7,7 @@
  * function.
  *
  * This file holds the rows, "Read aloud" and "Hide ads". The other tools are in
- * block.js, timer.js and youtube.js.
+ * block.js, timer.js, speed.js and youtube.js.
  *
  * The reader's settings are never written here: the popup sends messages, and
  * the service worker saves (shared_contracts §7).
@@ -23,6 +23,7 @@ import { makeStrip } from '../shared/strip.js';
 import { ICONS } from '../content/ui/icons.js';
 import { startBlock } from './block.js';
 import { startTimer } from './timer.js';
+import { startSpeed } from './speed.js';
 import { startYouTube } from './youtube.js';
 
 const REFRESH_MS = 1000;
@@ -169,4 +170,5 @@ setInterval(refreshPlayback, REFRESH_MS);
 
 startBlock(tab?.url);
 startTimer();
+startSpeed();
 startYouTube();

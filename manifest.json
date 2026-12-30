@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Boyle",
-  "version": "0.3.0",
-  "description": "Read any page aloud — sentence-by-sentence text-to-speech that works on articles, blogs, and social feeds, including X/Twitter timelines. Also hides ads, blocks distracting sites, keeps a timer on screen, and cleans up YouTube.",
+  "version": "0.4.0",
+  "description": "Read any page aloud — sentence-by-sentence text-to-speech that works on articles, blogs, and social feeds, including X/Twitter timelines. Also hides ads, blocks distracting sites, keeps a timer on screen, speeds up videos, and cleans up YouTube.",
   "background": {
     "service_worker": "src/background/service-worker.js",
     "type": "module"
@@ -39,16 +39,6 @@
   ],
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["src/focus/rules.js", "src/focus/guard.js"],
-      "run_at": "document_start"
-    },
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["src/focus/timer.js"],
-      "run_at": "document_end"
-    },
-    {
       "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
       "css": ["src/focus/youtube/content.css"],
       "js": ["src/focus/youtube/settings.js", "src/focus/youtube/content.js"],
@@ -66,11 +56,6 @@
       "css": ["src/content/ads/ads.css"],
       "js": ["src/content/ads/hide-ads.js"],
       "run_at": "document_start"
-    },
-    {
-      "matches": ["<all_urls>"],
-      "js": ["src/content/loader.js"],
-      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [

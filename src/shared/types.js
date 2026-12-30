@@ -146,14 +146,6 @@
 // --- Message payload shapes (shared_contracts §3) ---
 
 /**
- * @typedef {Object} ContentReadyPayload
- * @property {string} url
- * @property {string} host
- * @property {string} extractorId
- * @property {string} title
- */
-
-/**
  * @typedef {Object} StartReadingPayload
  * @property {string} contentKey
  * @property {string} contentHash
@@ -204,13 +196,6 @@
  */
 
 /**
- * @typedef {Object} ResumeDecisionPayload
- * @property {string} contentKey
- * @property {boolean} accept
- * @property {number} index
- */
-
-/**
  * @typedef {Object} SessionEndedPayload
  * @property {'user-stop'|'completed'|'navigation'|'error'} reason
  * @property {string} [message]
@@ -235,16 +220,6 @@
  * @typedef {Object} RequestMoreUnitsPayload
  * @property {'buffer-low'|'end-of-list'} reason
  * @property {number} queuedAhead
- */
-
-/**
- * @typedef {Object} ResumeAvailablePayload
- * @property {string} contentKey
- * @property {number} index
- * @property {string} unitId
- * @property {string} previewText
- * @property {number} savedAt
- * @property {number} totalSentences
  */
 
 /**

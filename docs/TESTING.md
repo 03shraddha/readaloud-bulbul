@@ -184,13 +184,9 @@ Walk case A–G in order and confirm:
    toolbar icon again (or however the widget exposes **stop**) to end the session
    mid-article.
 2. Reload the same file (or revisit the same URL) and click the toolbar icon.
-   Expect a `RESUME_AVAILABLE` prompt in the widget with a preview of the text you
-   left off at. Accept it — confirm playback resumes at the right sentence, not
-   from the top.
-3. Repeat, but this time **decline** the resume prompt — confirm it restarts from
-   the beginning and the previous progress record is not silently kept dangling
-   forever (it's fine for it to still exist until eviction/clear; it must not
-   crash or double-prompt).
+   Expect the reading to go on from the sentence where you left off, not from
+   the top.
+3. Press **Start over** in the player's settings. Confirm it reads from the top.
 4. Edit `article-sample.html` (change a sentence's wording), reload, and start a
    fresh session, stop partway, reload again. Confirm the **edited** version does
    *not* incorrectly offer to resume the old (pre-edit) position — the content
