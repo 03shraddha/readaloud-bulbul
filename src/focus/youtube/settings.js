@@ -13,9 +13,9 @@
 (() => {
   const SETTINGS = [
     // Home and navigation
-    { key: "shorts", menu: "Shorts", label: "Hide Shorts", hint: "Shelves, tabs, search results, sidebar link", group: "Shorts", def: true },
+    { key: "shorts", menu: "Hide Shorts", label: "Hide Shorts", hint: "Shelves, tabs, search results, sidebar link", group: "Shorts", def: true },
     { key: "shorts_page", label: "Open Shorts as normal videos", hint: "Plays /shorts/ links in the regular player. Off sends them Home", group: "Shorts", def: true, parent: "shorts" },
-    { key: "feed", menu: "Home feed", label: "Hide home feed", group: "Home and menus", def: true },
+    { key: "feed", menu: "Hide home feed", label: "Hide home feed", group: "Home and menus", def: true },
     { key: "redirect_home", label: "Open Subscriptions instead of Home", group: "Home and menus", def: false, parent: "feed" },
     { key: "subs", label: "Hide Subscriptions", group: "Home and menus", def: false },
     { key: "trending", label: "Hide Explore and Trending", group: "Home and menus", def: false },
@@ -25,14 +25,14 @@
     { key: "notifs", label: "Hide notification bell and count", group: "Home and menus", def: true, parent: "header" },
     { key: "search", label: "Hide extra shelves in search", hint: "People also watched, For you, and similar", group: "Home and menus", def: true },
     // Watch page
-    { key: "sidebar", menu: "Suggested videos", label: "Hide video sidebar", group: "Watch page", def: true },
+    { key: "sidebar", menu: "Hide suggested videos", label: "Hide video sidebar", group: "Watch page", def: true },
     { key: "recommended", label: "Hide recommended videos", group: "Watch page", def: true, parent: "sidebar" },
     { key: "chat", label: "Hide live chat", group: "Watch page", def: true, parent: "sidebar" },
     { key: "playlists", label: "Hide playlist panel", group: "Watch page", def: true, parent: "sidebar" },
     { key: "donate", label: "Hide fundraiser", group: "Watch page", def: true, parent: "sidebar" },
-    { key: "endscreen", menu: "End screens", label: "Hide end screen feed", group: "Watch page", def: true },
+    { key: "endscreen", menu: "Hide end screens", label: "Hide end screen feed", group: "Watch page", def: true },
     { key: "cards", label: "Hide end screen cards", group: "Watch page", def: true },
-    { key: "comments", menu: "Comments", label: "Hide comments", group: "Watch page", def: false },
+    { key: "comments", menu: "Hide comments", label: "Hide comments", group: "Watch page", def: false },
     { key: "prof", label: "Hide comment profile photos", group: "Watch page", def: false, parent: "comments" },
     { key: "mix", label: "Hide Mixes", group: "Watch page", def: false },
     { key: "merch", label: "Hide merch, tickets, offers", group: "Watch page", def: true },

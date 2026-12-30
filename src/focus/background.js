@@ -255,13 +255,26 @@ async function leaveSite(message, { tab }) {
 }
 
 // Chrome adds content scripts only to pages that load later, so add them to the
-// tabs that are already open. Both scripts do nothing if the page has them.
+// tabs that are already open. A script does nothing if a live copy is in the page.
 async function addToOpenTabs() {
   const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"], discarded: false });
-  const files = ["src/focus/rules.js", "src/focus/guard.js", "src/focus/timer.js"];
+  const everywhere = {
+    css: ["src/content/ads/ads.css"],
+    js: ["src/focus/rules.js", "src/focus/guard.js", "src/focus/timer.js", "src/content/ads/hide-ads.js"],
+  };
+  const youtube = {
+    css: ["src/focus/youtube/content.css"],
+    js: ["src/focus/youtube/settings.js", "src/focus/youtube/content.js"],
+  };
   // Some pages, such as the Chrome Web Store, refuse them. Ignore those.
-  await Promise.all(tabs.map((tab) =>
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, files }).catch(() => {})));
+  await Promise.all(tabs.map(async (tab) => {
+    const target = { tabId: tab.id };
+    const sets = /^https:\/\/(www|m)\.youtube\.com\//.test(tab.url) ? [everywhere, youtube] : [everywhere];
+    for (const { css, js } of sets) {
+      await chrome.scripting.insertCSS({ target, files: css }).catch(() => {});
+      await chrome.scripting.executeScript({ target, files: js }).catch(() => {});
+    }
+  }));
 }
 
 // Chrome can drop alarms on restart, so set them again from storage.

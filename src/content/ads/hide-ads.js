@@ -16,8 +16,20 @@
  */
 
 (function bootBoyleAds() {
-  if (window.__boyleAds__) return;
-  window.__boyleAds__ = true;
+  if (globalThis.__boyleAdsAlive?.()) return;
+  globalThis.__boyleAdsAlive = () => Boolean(chrome.runtime?.id);
+
+  // After Boyle is reloaded, the copy that was in the page stops, and the new
+  // copy takes over what it hid.
+  const TAKEOVER = 'boyle-ads-takeover';
+  document.dispatchEvent(new Event(TAKEOVER));
+  let replaced = false;
+  document.addEventListener(TAKEOVER, () => {
+    replaced = true;
+    active = false;
+    observer?.disconnect();
+    clearTimeout(timer);
+  }, { once: true });
 
   const SETTINGS_KEY = 'ra.settings'; // same as src/shared/keys.js
   const ON = 'data-boyle-ads';
@@ -98,9 +110,7 @@
   let lastScan = 0;
 
   /** Every element that this file hides now. */
-  let marked = new Set();
-  /** Elements whose own inline `!important` had to be replaced. */
-  const inlineBefore = new Map();
+  let marked = new Set(document.querySelectorAll(`[${MARK}]`));
 
   /** @param {Element} el */
   function isProtected(el) {
@@ -249,9 +259,9 @@
     for (const el of next) {
       if (!el.hasAttribute(MARK)) el.setAttribute(MARK, '');
       // Google writes `display: block !important` on some ads. Only another
-      // inline value can win over that.
+      // inline value can win over that. The mark remembers the old value.
       if (el.style?.getPropertyPriority('display') === 'important' && el.style.display !== 'none') {
-        inlineBefore.set(el, el.style.display);
+        el.setAttribute(MARK, el.style.display);
         el.style.setProperty('display', 'none', 'important');
       }
     }
@@ -260,11 +270,9 @@
 
   /** @param {Element} el */
   function unhide(el) {
+    const before = el.getAttribute(MARK);
     el.removeAttribute(MARK);
-    if (inlineBefore.has(el)) {
-      el.style.setProperty('display', inlineBefore.get(el), 'important');
-      inlineBefore.delete(el);
-    }
+    if (before) el.style.setProperty('display', before, 'important');
   }
 
   function scheduleScan() {
@@ -306,12 +314,22 @@
   }
 
   async function load() {
+    if (replaced) return;
     try {
       applySettings((await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY]);
     } catch {
       stop(); // the extension was reloaded: leave this page alone
     }
   }
+
+  // Boyle was turned off or removed, and no new copy came: put the page back.
+  let goneChecks = 0;
+  const watch = setInterval(() => {
+    if (!replaced && chrome.runtime?.id) return;
+    if (!replaced && ++goneChecks < 3) return;
+    clearInterval(watch);
+    if (!replaced) stop();
+  }, 2000);
 
   load();
   chrome.storage.onChanged.addListener((changes, area) => {

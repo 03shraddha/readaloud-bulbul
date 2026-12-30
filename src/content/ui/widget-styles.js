@@ -33,7 +33,8 @@ ${THEME_VARS}}
 
 .boyle-card {
   position: relative;
-  max-width: calc(100vw - 24px);
+  /* The margin on each side, and a scroll bar, which 100vw includes. */
+  max-width: calc(100vw - 56px);
   border-radius: 28px;
   background: var(--boyle-panel);
   /* The page behind can have any colour, so only a dark shadow falls on it. */
